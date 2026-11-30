@@ -129,7 +129,7 @@ def test_main_end_to_end(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "HISTORY", tmp_path / "posted.json")
     monkeypatch.setattr(main, "RakutenClient", lambda: None)
     monkeypatch.setattr(main, "pick_hotel", lambda c, cfg, ex: dict(HOTEL_BASIC, _source="kw"))
-    monkeypatch.setattr(main, "write_post", lambda h, cfg, rec: {"hook": "H", "area": "三重・志摩", "body": "一。二。"})
+    monkeypatch.setattr(main, "write_post", lambda h, cfg, rec, **kw: {"hook": "H", "area": "三重・志摩", "body": "一。二。"})
     monkeypatch.setattr(main.images, "prepare", lambda h, **k: ["u1", "u2"])
     fake = mock.Mock()
     fake.post_images.return_value = "P1"
