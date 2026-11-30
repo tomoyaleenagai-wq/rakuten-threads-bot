@@ -52,7 +52,11 @@ PROMPT = """宿データをもとに、次の例文と同じ書き方で紹介�
 # フックの例(この人の実際の投稿)
 {hook_examples}
 
-出力はJSONのみ: {{"destination": "...", "area": "...", "body": "...", "hook": "..."}}
+- feature: 「〇〇に行くなら＿＿ここ、、」の＿＿に入る、この宿ならではの体験を1つ(6〜18文字、タメ口)。
+  例: 海見ながら露天に入れる / 部屋に露天風呂ついてる / 富士山見ながら温泉入れる / 朝から海鮮食べれる
+  宿データで確認できることだけ。句読点・記号なし。
+
+出力はJSONのみ: {{"destination": "...", "area": "...", "body": "...", "hook": "...", "feature": "..."}}
 
 # 宿データ
 {facts}
@@ -101,8 +105,8 @@ def _destination(h: dict, suggested: str) -> str:
 def good_hook(hook: str, h: dict, recent_hooks: list[str]) -> bool:
     """Hook must look like the page's own: short, casual ending, no hotel name, not a repeat."""
     return (8 <= len(hook) <= 40
-            and hook.rstrip().endswith(("、、", "🔥"))
-            and not re.search(r"[#＃?？!！\n]", hook)
+            and hook.rstrip().endswith(("、、", "🔥", "？？", "ちゃう"))
+            and not re.search(r"[#＃!！\n]", hook)
             and h.get("hotelName", "@@") not in hook
             and hook not in recent_hooks[-30:])
 
@@ -111,9 +115,55 @@ def find_banned(text: str) -> list[str]:
     return [w for w in BANNED if w in text]
 
 
+def good_feature(f: str) -> bool:
+    return 4 <= len(f) <= 20 and not re.search(r"[、。,.!！?？#＃\s「」()（）]", f)
+
+
+def _has_onsen(h: dict) -> bool:
+    return any("温泉" in str(h.get(k) or "") for k in
+               ("hotelName", "hotelSpecial", "aboutBath", "bathType", "bathQuality"))
+
+
+# Captions that make a claim are only used when Rakuten's data backs the claim up.
+CONDITIONS = {
+    "onsen": _has_onsen,                                                     # 〜この温泉レベチ
+    "breakfast": lambda h: float(h.get("breakfastAverage") or 0) >= 4.5,     # 〜朝ごはん一択
+    "cheap": lambda h: 0 < int(float(h.get("hotelMinCharge") or 0)) <= 10000,  # コスパ最強
+}
+
+
+def pick_viral(cfg: dict, dest: str, feature: str, recent_kinds: list[str],
+               rng: random.Random, h: dict | None = None) -> tuple[str, str] | None:
+    """One of the page's proven captions, with the place (and feature) filled in.
+    Avoids the captions used in the last few posts. Returns (hook, kind) or None.
+
+    A caption is a string, a list of wordings ("pick either"), or
+    {"text": ..., "only_if": "onsen" | "breakfast" | "cheap"}."""
+    captions = cfg.get("viral_hooks") or []
+    usable = []
+    for i, cap in enumerate(captions):
+        cond = None
+        if isinstance(cap, dict):
+            cond, cap = cap.get("only_if"), cap.get("text")
+        variants = cap if isinstance(cap, list) else [cap]
+        if any("{feature}" in v for v in variants) and not good_feature(feature):
+            continue  # e.g. no real "海見ながら露天" style feature for this hotel
+        if cond and not (h and CONDITIONS.get(cond, lambda _: False)(h)):
+            continue  # e.g. no onsen -> skip "この温泉レベチ"
+        usable.append((i, variants))
+    if not usable:
+        return None
+    recent = set(recent_kinds[-min(max(len(usable) - 1, 1), 4):])
+    fresh = [u for u in usable if f"viral:{u[0]}" not in recent] or usable
+    i, variants = rng.choice(fresh)
+    return rng.choice(variants).format(dest=dest, feature=feature), f"viral:{i}"
+
+
 def write_post(h: dict, cfg: dict, recent_hooks: list[str],
                client: anthropic.Anthropic | None = None,
-               rng: random.Random | None = None) -> dict:
+               rng: random.Random | None = None,
+               post_number: int | None = None,
+               recent_kinds: list[str] | None = None) -> dict:
     client = client or anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
     rng = rng or random.Random()
     prompt = PROMPT.format(
@@ -140,7 +190,7 @@ def write_post(h: dict, cfg: dict, recent_hooks: list[str],
             kinds = [getattr(b, "type", "?") for b in msg.content]
             print(f"  writer attempt {attempt + 1}: no usable JSON "
                   f"(stop_reason={getattr(msg, 'stop_reason', '?')}, blocks={kinds}); retrying")
-            extra = '\n\n必ず {"destination":...,"area":...,"body":...,"hook":...} のJSONだけを出力してください。'
+            extra = '\n\n必ず {"destination":...,"area":...,"body":...,"hook":...,"feature":...} のJSONだけを出力してください。'
             continue
         out = cand
         bad = find_banned(body)
@@ -156,14 +206,28 @@ def write_post(h: dict, cfg: dict, recent_hooks: list[str],
         raise ValueError("Model never returned usable JSON")
 
     dest = _destination(h, out.get("destination", ""))
-    hook = (out.get("hook") or "").strip()
-    if not good_hook(hook, h, recent_hooks):
+    feature = (out.get("feature") or "").strip()
+    every = int(cfg.get("ai_hook_every") or 0)  # 5 -> every 5th post is AI-written
+    use_ai = every <= 0 or not cfg.get("viral_hooks") or (
+        post_number is not None and post_number % every == every - 1)
+    if post_number is None and every > 0:
+        use_ai = rng.random() < 1 / every
+
+    hook, kind = (out.get("hook") or "").strip(), "ai"
+    if not use_ai:
+        picked = pick_viral(cfg, dest, feature, recent_kinds or [], rng, h)
+        if picked:
+            hook, kind = picked
+    if kind == "ai" and not good_hook(hook, h, recent_hooks):
         if hook:
-            print(f"  hook rejected ({hook!r}); using a backup template")
-        templates = cfg.get("hook_templates") or DEFAULT_HOOKS
-        fresh = [t for t in templates if t.format(dest=dest) not in recent_hooks[-8:]] or templates
-        hook = rng.choice(fresh).format(dest=dest)
-    return {"hook": hook, "area": out["area"].strip(), "body": out["body"].strip()}
+            print(f"  hook rejected ({hook!r}); using a viral caption instead")
+        picked = pick_viral(cfg, dest, feature, recent_kinds or [], rng, h)
+        if picked:
+            hook, kind = picked
+        else:
+            templates = cfg.get("hook_templates") or DEFAULT_HOOKS
+            hook, kind = rng.choice(templates).format(dest=dest), "template"
+    return {"hook": hook, "hook_kind": kind, "area": out["area"].strip(), "body": out["body"].strip()}
 
 
 def compose_reply(h: dict, written: dict, body: str | None = None) -> str:

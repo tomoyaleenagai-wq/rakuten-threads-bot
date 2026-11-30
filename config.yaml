@@ -50,21 +50,59 @@ queue_size: 35
 # Don't repost the same hotel within this many days.
 repost_after_days: 120
 
-# The main post (hook). The AI writes a new one each time in the style of these
-# examples (your own posts). Add/remove lines any time to steer the style.
+# The main post (hook).
+# 4 out of every 5 posts use one of your proven viral captions below, rotating so the
+# same one isn't used twice in a row. {dest} = place name, {feature} = a short thing
+# this hotel is known for (e.g. 海見ながら露天に入れる). A line with two captions in
+# [ ] means "pick either". Every `ai_hook_every`-th post gets a fresh AI-written hook.
+viral_hooks:
+  # 泊まらないで系 (121k / 28k / 20k / 12k / 12k views)
+  - ["{dest}に行くなら、ここは絶対泊まらないで、、",
+     "{dest}行くならここには絶対に泊まらないで、、",
+     "{dest}に行くなら、ここは絶対に泊まらないで、、、、",
+     "{dest}に行くなら、ここは絶対に泊まるな、、"]
+  # エモすぎて滅 (90k)
+  - "{dest}のこのやどは流石にエモすぎて滅、、、、"
+  # ここしかない系 (79k / 64k / 41k / 37k / 35k / 15k)
+  - ["{dest}行くならここしかなくね？？",
+     "{dest}行くならここしかないって、、",
+     "{dest}行くならここしかないっしょ",
+     "{dest}に行くならここしかないって、、、",
+     "{dest}行くならここしかないんちゃう"]
+  # 絶対にここだって (38k / 15k)
+  - "{dest}に行くなら絶対にここだって、、"
+  # コスパ最強 (29k) — only for hotels from ¥10,000 or less
+  - {text: "{dest}のコスパ最強の宿見つけた、、", only_if: cheap}
+  # おしゃれすぎる (23k)
+  - "ここ{dest}の宿おしゃれすぎるって、、"
+  # 絶対にここに泊まって (21k)
+  - "{dest}に行くなら絶対にここに泊まって、、、"
+  # 温泉レベチ (13k) — only for onsen hotels
+  - {text: "{dest}にあるこの温泉レベチすぎる、、、", only_if: onsen}
+  # 朝ごはん一択 (10k) — only when breakfast is rated 4.5+
+  - {text: "{dest}に行くならここの朝ごはん一択、、", only_if: breakfast}
+  # 〇〇しながら〜ここ (your 鹿児島 caption) — only when the hotel has a real standout feature
+  - "{dest}に行くなら{feature}ここ、、"
+ai_hook_every: 5
+
+# Style examples for the AI-written hooks (your own posts). Add/remove freely.
 hook_examples:
   - 伊勢志摩に行くなら、ここは絶対泊まらないで、、
-  - 川崎のよさげな宿ここにある、、
-  - 東京ドームの近くのこのホテル激アツ🔥
-  - 仙台に行くなら絶対にここ泊まって、、
-  - 岡山の温泉宿あつすぎるって、、
+  - 秩父のこのやどは流石にエモすぎて滅、、、、
+  - 宮城行くならここしかなくね？？
+  - 埼玉行くならここしかないって、、
+  - 埼玉行くならここしかないっしょ
+  - 札幌に行くなら絶対にここだって、、
+  - 京都に行くならここしかないって、、、
+  - 埼玉のコスパ最強の宿見つけた、、
+  - 神奈川行くならここには絶対に泊まらないで、、
   - ここ大分の宿おしゃれすぎるって、、
-  - 宇都宮にある豪華すぎるホテルがやばい、、
+  - 群馬に行くなら絶対にここに泊まって、、、
+  - 秋田に行くなら、ここは絶対に泊まらないで、、、、
   - 愛知にあるこの温泉レベチすぎる、、、
-  - 山梨に行くならここしないって、、
-  - 新潟の激エモ宿見つけた、、
-  - 横浜に行くならここしないって、、、
-  - 三重に行くなら絶対にここだって、、
+  - 山形に行くなら、ここは絶対に泊まるな、、
+  - 宮古島に行くならここの朝ごはん一択、、
+  - 鹿児島に行くなら海見ながら露天に入れるここ、、
 
 # Backup hooks, used only if the AI's hook comes out weird. {dest} = place name.
 hook_templates:

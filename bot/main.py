@@ -72,7 +72,9 @@ def run() -> int:
     print(f"Picked {hotel['hotelName']} ({hotel['hotelNo']}) via {hotel['_source']}"
           f" — link: {'your short link' if hotel.get('_link') else 'long affiliate link'}")
 
-    written = write_post(hotel, cfg, [h.get("hook", "") for h in history])
+    written = write_post(hotel, cfg, [h.get("hook", "") for h in history],
+                         post_number=len(history),
+                         recent_kinds=[h.get("hook_kind", "") for h in history])
     reply_text = compose_reply(hotel, written)
     photos = images.prepare(hotel, dry_run=dry)
     if not photos:
@@ -108,7 +110,7 @@ def run() -> int:
 
     history.append({
         "hotelNo": int(hotel["hotelNo"]), "hotelName": hotel["hotelName"],
-        "hook": written["hook"], "post_id": post_id, "reply_id": reply_id,
+        "hook": written["hook"], "hook_kind": written.get("hook_kind", ""), "post_id": post_id, "reply_id": reply_id,
         "permalink": th.permalink(post_id), "posted_at": datetime.now(JST).isoformat(),
     })
     HISTORY.write_text(json.dumps(history, ensure_ascii=False, indent=1))
