@@ -1,0 +1,36 @@
+name: Views report
+
+# Lists your posts over a view count (default 10,000), most-viewed first.
+on:
+  workflow_dispatch:
+    inputs:
+      min_views:
+        description: "Show posts with at least this many views"
+        default: "10000"
+
+permissions:
+  contents: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests pyyaml
+      - name: Pull views for every post
+        env:
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          MIN_VIEWS: ${{ inputs.min_views }}
+        run: python -m bot.insights
+      - name: Save full stats (data/insights.csv)
+        run: |
+          git config user.name "threads-bot"
+          git config user.email "threads-bot@users.noreply.github.com"
+          git pull --rebase --autostash || true
+          git add data/insights.csv
+          git diff --cached --quiet || (git commit -m "views report" && git push)
