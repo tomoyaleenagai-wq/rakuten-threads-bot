@@ -1,0 +1,197 @@
+"""Re-post your proven posts: same caption, same photos, same reply with your link.
+
+Which posts qualify comes from data/insights.csv (the "Views report" job, which now
+also runs every Monday). Each day, the posts set in config.yaml `reposts.daily`
+(e.g. the 2nd post of the day = a 10k+ post, the 4th = a 5k–10k post) are re-posts.
+Within each group the bot takes the post it re-posted longest ago, so it cycles
+through all of them before repeating any.
+
+Needs the token to include `threads_read_replies` (to copy your link reply).
+"""
+from __future__ import annotations
+
+import csv
+import io
+import re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
+
+from .threads import GRAPH, ThreadsClient, ThreadsError
+
+ROOT = Path(__file__).resolve().parent.parent
+INSIGHTS = ROOT / "data" / "insights.csv"
+JST = timezone(timedelta(hours=9))
+LINK = re.compile(r"https?://\S+")
+
+
+def _key(text: str) -> str:
+    """Posts are matched by caption, so a re-post and its original count as one."""
+    return re.sub(r"\s+", "", text or "")
+
+
+def tier_for_today(history: list[dict], cfg: dict, now: datetime | None = None) -> int | None:
+    """Minimum views for this run's re-post (e.g. 10000), or None for a normal post."""
+    rc = cfg.get("reposts") or {}
+    if not rc.get("enabled"):
+        return None
+    today = (now or datetime.now(JST)).date()
+    n_today = sum(1 for h in history
+                  if datetime.fromisoformat(h["posted_at"]).astimezone(JST).date() == today)
+    slot = n_today + 1  # this run is the n-th post today
+    tier = (rc.get("daily") or {}).get(slot)
+    return int(tier) if tier else None
+
+
+def candidates(min_views: int, cfg: dict, path: Path | None = None) -> list[dict]:
+    """Posts in this view band (10k+ band = 10000 and up; 5k band = 5000–9999), best first."""
+    path = path or INSIGHTS
+    if not path.exists():
+        return []
+    bands = sorted(int(v) for v in ((cfg.get("reposts") or {}).get("daily") or {}).values())
+    upper = min([b for b in bands if b > min_views], default=10 ** 12)
+    skip = (cfg.get("reposts") or {}).get("exclude_words") or []
+    best: dict[str, dict] = {}
+    for r in csv.DictReader(io.StringIO(path.read_text(encoding="utf-8"))):
+        v = int(r.get("views") or 0)
+        text = r.get("text") or ""
+        if not (min_views <= v < upper) or not text.strip() or any(w in text for w in skip):
+            continue
+        k = _key(text)
+        if k not in best or v > int(best[k]["views"]):
+            best[k] = {**r, "views": v}
+    return sorted(best.values(), key=lambda r: -r["views"])
+
+
+def pick(cands: list[dict], history: list[dict]) -> list[dict]:
+    """Order to try: never re-posted first (most views first), then longest ago."""
+    last: dict[str, str] = {}
+    for h in history:
+        k = _key(h.get("hook", ""))
+        if k:
+            last[k] = max(last.get(k, ""), h["posted_at"])
+    return sorted(cands, key=lambda r: (last.get(_key(r["text"]), ""), -r["views"]))
+
+
+class Source:
+    """Reads an existing post (caption, photos, your link reply) from Threads."""
+
+    def __init__(self, th: ThreadsClient):
+        self.th, self.http, self.tok = th, th.http, th.token
+        self._ids: dict[str, str] | None = None
+        self._me: str | None = None
+
+    def _get(self, path: str, **params) -> dict:
+        params["access_token"] = self.tok
+        r = self.http.get(path if path.startswith("http") else f"{GRAPH}/{path}",
+                          params=params, timeout=30)
+        d = r.json() if r.content else {}
+        if r.status_code >= 400 or "error" in d:
+            raise ThreadsError(f"{path} -> {r.status_code}: {d.get('error', d)}")
+        return d
+
+    def media_id(self, permalink: str) -> str | None:
+        if self._ids is None:
+            self._ids, url, params = {}, f"{self.th.user_id}/threads", {"fields": "id,permalink", "limit": 100}
+            while url:
+                d = self._get(url, **params)
+                for p in d.get("data", []):
+                    self._ids[p.get("permalink", "").rstrip("/")] = p["id"]
+                url, params = d.get("paging", {}).get("next"), {}
+        return self._ids.get(permalink.rstrip("/"))
+
+    def post(self, media_id: str) -> tuple[str, list[str]]:
+        """The post's full caption and its photo links."""
+        d = self._get(media_id, fields="text,media_type,media_url,children")
+        text = d.get("text") or ""
+        if d.get("media_type") == "CAROUSEL_ALBUM":
+            out = []
+            for c in (d.get("children") or {}).get("data", []):
+                cd = self._get(c["id"], fields="media_type,media_url")
+                if cd.get("media_type") == "IMAGE" and cd.get("media_url"):
+                    out.append(cd["media_url"])
+            return text, out
+        return text, ([d["media_url"]] if d.get("media_type") == "IMAGE" and d.get("media_url") else [])
+
+    def my_reply(self, media_id: str) -> str | None:
+        """Your own reply under the post that has the link (the details + #PR)."""
+        if self._me is None:
+            self._me = self._get("me", fields="username").get("username", "")
+        try:
+            d = self._get(f"{media_id}/replies", fields="id,text,username")
+        except ThreadsError as e:
+            if "permission" in str(e).lower() or "(#10)" in str(e) or "(#200)" in str(e):
+                raise ThreadsError("Can't read replies: add the threads_read_replies permission in "
+                                   "the Meta app, generate a new token and update "
+                                   "THREADS_ACCESS_TOKEN.") from e
+            raise
+        for r in d.get("data", []):
+            if r.get("username") == self._me and LINK.search(r.get("text") or ""):
+                return r["text"]
+        return None
+
+
+def _rehost(urls: list[str], tag: str) -> list[str]:
+    """Copy photos into the repo so Threads can fetch them (if the original links expired)."""
+    from .images import MEDIA, _git_push, _media_base_url, _normalize
+    from PIL import Image
+
+    base = _media_base_url()
+    if not base:
+        return []
+    MEDIA.mkdir(exist_ok=True)
+    paths, out = [], []
+    for i, u in enumerate(urls):
+        try:
+            img = Image.open(io.BytesIO(requests.get(u, timeout=30).content))
+        except Exception as e:
+            print(f"  couldn't download photo {i + 1}: {e}")
+            continue
+        p = MEDIA / f"repost_{tag}_{i}.jpg"
+        _normalize(img).save(p, "JPEG", quality=90)
+        paths.append(p)
+        out.append(f"{base}/{p.name}")
+    if paths:
+        _git_push(paths)
+    return out
+
+
+def repost(th: ThreadsClient, cfg: dict, history: list[dict], min_views: int,
+           dry: bool = False) -> dict | None:
+    """Re-post the next proven post in this band. Returns a history entry, or None."""
+    src = Source(th)
+    for c in pick(candidates(min_views, cfg), history):
+        try:
+            mid = src.media_id(c["permalink"])
+            if not mid:
+                print(f"  {c['text'][:30]}: not on your account anymore (deleted?); skipping")
+                continue
+            (text, photos), reply_text = src.post(mid), src.my_reply(mid)
+            text = text or c["text"]
+        except ThreadsError as e:
+            if "threads_read_replies" in str(e):
+                raise
+            print(f"  {c['text'][:30]}: couldn't read it ({e}); skipping")
+            continue
+        if not photos or not reply_text:
+            print(f"  {c['text'][:30]}: no {'photos' if not photos else 'link reply'} to copy; skipping")
+            continue
+        print(f"Re-posting ({c['views']:,} views on {c['date']}): {text}")
+        entry = {"hotelNo": None, "hotelName": "", "hook": text,
+                 "hook_kind": f"repost:{min_views}", "repost_of": c["permalink"],
+                 "reply_text": reply_text, "photos": photos}
+        if dry:
+            return entry
+        try:
+            post_id = th.post_images(text, photos)
+        except ThreadsError as e:
+            print(f"  posting with the original photo links failed ({e}); re-hosting copies")
+            rehosted = _rehost(photos, mid)
+            if not rehosted:
+                continue
+            post_id = th.post_images(text, rehosted)
+        entry.update(post_id=post_id, reply_id=th.reply(post_id, reply_text),
+                     permalink=th.permalink(post_id))
+        return entry
+    return None

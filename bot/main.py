@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from . import images, upcoming
+from . import images, reposts, upcoming
 from .rakuten import RakutenClient, good_enough, pick_hotel
 from .threads import ThreadsClient, ThreadsError
 from .writer import compose_reply, shorten, write_post
@@ -30,7 +30,7 @@ def load_history() -> list[dict]:
 def recently_posted(history: list[dict], days: int) -> set[int]:
     cutoff = datetime.now(JST) - timedelta(days=days)
     return {int(h["hotelNo"]) for h in history
-            if datetime.fromisoformat(h["posted_at"]) >= cutoff}
+            if h.get("hotelNo") and datetime.fromisoformat(h["posted_at"]) >= cutoff}
 
 
 def next_from_queue(client: RakutenClient, cfg: dict, queue: list[dict]) -> dict | None:
@@ -48,6 +48,27 @@ def next_from_queue(client: RakutenClient, cfg: dict, queue: list[dict]) -> dict
     return None
 
 
+def try_repost(cfg: dict, history: list[dict], tier: int, dry: bool) -> bool:
+    try:
+        entry = reposts.repost(ThreadsClient(), cfg, history, tier, dry=dry)
+    except ThreadsError as e:
+        print(f"Re-post skipped: {e}")
+        return False
+    if not entry:
+        return False
+    head = (f"### {'[DRY RUN] ' if dry else ''}Re-post of a {tier:,}+ views post\n\n"
+            f"**Post:** {entry['hook']}\n\n**Photos:** {len(entry.pop('photos'))}\n\n"
+            f"**Reply:**\n```\n{entry.pop('reply_text')}\n```\n\nOriginal: {entry['repost_of']}\n")
+    if dry:
+        summary(head)
+        return True
+    entry["posted_at"] = datetime.now(JST).isoformat()
+    history.append(entry)
+    HISTORY.write_text(json.dumps(history, ensure_ascii=False, indent=1))
+    summary(head + f"\nPosted: {entry.get('permalink', '')}")
+    return True
+
+
 def summary(md: str) -> None:
     print(md)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -59,6 +80,13 @@ def run() -> int:
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
     dry = os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes")
     history = load_history()
+
+    # Some slots each day re-post a proven post (see `reposts` in config.yaml).
+    tier = reposts.tier_for_today(history, cfg)
+    if tier:
+        if try_repost(cfg, history, tier, dry):
+            return 0
+        print("No re-post possible this time; making a normal post instead.")
 
     client = RakutenClient()
     queue = upcoming.load()
