@@ -1,8 +1,9 @@
 """Re-post your proven posts: same caption, same photos, same reply with your link.
 
-Which posts qualify comes from data/insights.csv (the "Views report" job, which now
-also runs every Monday). Each day, the posts set in config.yaml `reposts.daily`
-(e.g. the 2nd post of the day = a 10k+ post, the 4th = a 5k–10k post) are re-posts.
+Which posts qualify comes from data/insights.csv (the "Views report" job, which runs
+every morning, so new posts that reach the view count join automatically). Each day,
+the posts set in config.yaml `reposts.daily` (e.g. the 2nd post of the day = any post
+with 5,000+ views) are re-posts.
 Within each group the bot takes the post it re-posted longest ago, so it cycles
 through all of them before repeating any.
 
@@ -26,11 +27,6 @@ JST = timezone(timedelta(hours=9))
 LINK = re.compile(r"https?://\S+")
 
 
-def _key(text: str) -> str:
-    """Posts are matched by caption, so a re-post and its original count as one."""
-    return re.sub(r"\s+", "", text or "")
-
-
 def tier_for_today(history: list[dict], cfg: dict, now: datetime | None = None) -> int | None:
     """Minimum views for this run's re-post (e.g. 10000), or None for a normal post."""
     rc = cfg.get("reposts") or {}
@@ -44,34 +40,36 @@ def tier_for_today(history: list[dict], cfg: dict, now: datetime | None = None) 
     return int(tier) if tier else None
 
 
-def candidates(min_views: int, cfg: dict, path: Path | None = None) -> list[dict]:
-    """Posts in this view band (10k+ band = 10000 and up; 5k band = 5000–9999), best first."""
+def candidates(min_views: int, cfg: dict, path: Path | None = None,
+               history: list[dict] | None = None) -> list[dict]:
+    """Original posts (not the bot's own re-post copies) in this view band, best first.
+    One band (e.g. only 5000) = every post with at least that many views."""
     path = path or INSIGHTS
     if not path.exists():
         return []
     bands = sorted(int(v) for v in ((cfg.get("reposts") or {}).get("daily") or {}).values())
     upper = min([b for b in bands if b > min_views], default=10 ** 12)
     skip = (cfg.get("reposts") or {}).get("exclude_words") or []
-    best: dict[str, dict] = {}
+    copies = {(h.get("permalink") or "").rstrip("/") for h in (history or []) if h.get("repost_of")}
+    out = []
     for r in csv.DictReader(io.StringIO(path.read_text(encoding="utf-8"))):
         v = int(r.get("views") or 0)
         text = r.get("text") or ""
-        if not (min_views <= v < upper) or not text.strip() or any(w in text for w in skip):
+        if (not (min_views <= v < upper) or not text.strip() or any(w in text for w in skip)
+                or (r.get("permalink") or "").rstrip("/") in copies):
             continue
-        k = _key(text)
-        if k not in best or v > int(best[k]["views"]):
-            best[k] = {**r, "views": v}
-    return sorted(best.values(), key=lambda r: -r["views"])
+        out.append({**r, "views": v})
+    return sorted(out, key=lambda r: -r["views"])
 
 
 def pick(cands: list[dict], history: list[dict]) -> list[dict]:
-    """Order to try: never re-posted first (most views first), then longest ago."""
+    """Order to try: never re-posted first (most views first), then re-posted longest ago."""
     last: dict[str, str] = {}
     for h in history:
-        k = _key(h.get("hook", ""))
-        if k:
-            last[k] = max(last.get(k, ""), h["posted_at"])
-    return sorted(cands, key=lambda r: (last.get(_key(r["text"]), ""), -r["views"]))
+        orig = (h.get("repost_of") or "").rstrip("/")
+        if orig:
+            last[orig] = max(last.get(orig, ""), h["posted_at"])
+    return sorted(cands, key=lambda r: (last.get(r["permalink"].rstrip("/"), ""), -r["views"]))
 
 
 class Source:
@@ -161,7 +159,7 @@ def repost(th: ThreadsClient, cfg: dict, history: list[dict], min_views: int,
            dry: bool = False) -> dict | None:
     """Re-post the next proven post in this band. Returns a history entry, or None."""
     src = Source(th)
-    for c in pick(candidates(min_views, cfg), history):
+    for c in pick(candidates(min_views, cfg, history=history), history):
         try:
             mid = src.media_id(c["permalink"])
             if not mid:
