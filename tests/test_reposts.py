@@ -20,10 +20,9 @@ def h(day, hour, hook="x", **kw):
 def test_which_slot_is_a_repost():
     yesterday = [h(5, 8), h(5, 12), h(5, 18), h(5, 20), h(5, 22)]
     assert reposts.tier_for_today(yesterday, CFG, NOW) is None                  # 1st post today
-    assert reposts.tier_for_today(yesterday + [h(6, 8)], CFG, NOW) == 10000     # 2nd
-    assert reposts.tier_for_today(yesterday + [h(6, 8)] * 2, CFG, NOW) is None  # 3rd
-    assert reposts.tier_for_today(yesterday + [h(6, 8)] * 3, CFG, NOW) == 5000  # 4th
-    assert reposts.tier_for_today(yesterday + [h(6, 8)] * 4, CFG, NOW) is None  # 5th
+    assert reposts.tier_for_today(yesterday + [h(6, 8)], CFG, NOW) == 5000      # 2nd: the re-post
+    for n in (2, 3, 4):                                                         # 3rd-5th: queue
+        assert reposts.tier_for_today(yesterday + [h(6, 8)] * n, CFG, NOW) is None
     assert reposts.tier_for_today([h(6, 8)], dict(CFG, reposts={"enabled": False}), NOW) is None
 
 
@@ -42,14 +41,22 @@ def write_csv(tmp_path):
 
 def test_bands_exclusions_and_cycle(tmp_path):
     p = write_csv(tmp_path)
-    top = reposts.candidates(10000, CFG, p)
-    assert [c["permalink"] for c in top] == ["https://t/p/B", "https://t/p/C"]  # no 泊まらないで, dupe merged
-    mid = reposts.candidates(5000, CFG, p)
-    assert [c["permalink"] for c in mid] == ["https://t/p/D", "https://t/p/E"]
+    copy = {"posted_at": "2026-12-02T12:00:00+09:00", "repost_of": "https://t/p/C",
+            "permalink": "https://t/p/C2"}  # C2 is the bot's own re-post of C
+    every = reposts.candidates(5000, CFG, p, history=[copy])  # one band: all 5,000+ originals
+    assert [c["permalink"] for c in every] == ["https://t/p/A", "https://t/p/B", "https://t/p/C",
+                                               "https://t/p/D", "https://t/p/E"]  # copy and 400 left out
+    assert "https://t/p/C2" in [c["permalink"] for c in reposts.candidates(5000, CFG, p)]
+    excl = dict(CFG, reposts=dict(CFG["reposts"], exclude_words=["泊まらないで"]))
+    assert "https://t/p/A" not in [c["permalink"] for c in reposts.candidates(5000, excl, p)]
+    top = [c for c in every if c["permalink"] != "https://t/p/A"][:2]
     # cycle: never re-posted first, then the one re-posted longest ago
-    hist = [h(3, 12, "秩父のこのやどは流石にエモすぎて滅、、、、")]
+    hist = [h(3, 12, repost_of="https://t/p/B")]
     assert reposts.pick(top, hist)[0]["permalink"] == "https://t/p/C"
-    hist.append(h(4, 12, "宮城行くならここしかなくね？？"))
+    hist.append(h(4, 12, repost_of="https://t/p/C"))
+    assert reposts.pick(top, hist)[0]["permalink"] == "https://t/p/B"
+    # a NEW post that happens to use the same caption doesn't count as re-posting B
+    hist.append(h(5, 12, "秩父のこのやどは流石にエモすぎて滅、、、、"))
     assert reposts.pick(top, hist)[0]["permalink"] == "https://t/p/B"
 
 
@@ -99,7 +106,7 @@ def test_repost_copies_caption_photos_and_link_reply(tmp_path, monkeypatch):
     monkeypatch.setattr(reposts, "INSIGHTS", write_csv(tmp_path))
     monkeypatch.setattr("time.sleep", lambda s: None)
     th, posted = fake_threads()
-    entry = reposts.repost(th, CFG, [], 10000)
+    entry = reposts.repost(th, CFG, [h(1, 9, repost_of="https://t/p/A")], 5000)
     assert entry["hook"] == "秩父のこのやどは流石にエモすぎて滅、、、、" and entry["repost_of"] == "https://t/p/B"
     imgs = [d["image_url"] for p, d in posted if d.get("media_type") == "IMAGE"]
     assert imgs == ["https://cdn/c1.jpg", "https://cdn/c2.jpg"]
@@ -111,13 +118,14 @@ def test_repost_copies_caption_photos_and_link_reply(tmp_path, monkeypatch):
 
 def test_post_without_link_reply_is_skipped_and_permission_error_explained(tmp_path, monkeypatch):
     monkeypatch.setattr(reposts, "INSIGHTS", write_csv(tmp_path))
-    hist = [h(5, 12, "秩父のこのやどは流石にエモすぎて滅、、、、")]  # B done recently -> C first
+    hist = [h(1, 9, repost_of="https://t/p/A"),   # A re-posted earliest
+            h(5, 12, repost_of="https://t/p/B")]  # B re-posted recently -> C, then A, then B
     th, _ = fake_threads()
-    entry = reposts.repost(th, CFG, hist, 10000, dry=True)
-    assert entry["repost_of"] == "https://t/p/B"  # C had no link reply -> skipped, fell to B
+    entry = reposts.repost(th, CFG, hist, 5000, dry=True)
+    assert entry["repost_of"] == "https://t/p/B"  # C: no link reply, A: not on account -> B
     th, _ = fake_threads(replies_ok=False)
     try:
-        reposts.repost(th, CFG, [], 10000, dry=True)
+        reposts.repost(th, CFG, [h(1, 9, repost_of="https://t/p/A")], 5000, dry=True)
         assert False
     except Exception as e:
         assert "threads_read_replies" in str(e)
@@ -137,7 +145,7 @@ def test_main_reposts_on_slot_and_falls_back(monkeypatch, tmp_path):
     monkeypatch.delenv("DRY_RUN", raising=False)
     assert main.run() == 0
     hist = json.loads((tmp_path / "posted.json").read_text())
-    assert hist[-1]["hook_kind"] == "repost:10000" and "photos" not in hist[-1]
+    assert hist[-1]["hook_kind"] == "repost:5000" and "photos" not in hist[-1]
     assert main.recently_posted(hist, 120) == {5}  # re-post entries have no hotel
     # 3rd post today is a normal post; with repost failing on a repost slot, it also falls back
     monkeypatch.setattr(main.reposts, "repost", lambda *a, **k: None)

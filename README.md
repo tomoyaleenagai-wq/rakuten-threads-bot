@@ -69,12 +69,12 @@ After that it posts on its own at about **7:40, 12:10, 17:50, 20:20 and 22:40 JS
 - If a run fails, GitHub emails you. If the main post went up but the reply failed, the summary tells you to add the link by hand.
 
 ## Re-posting your proven posts
-Every day the **2nd post is a re-post of one of your 10,000+ view posts**, and the **4th is a re-post of a 5,000–9,999 view post**. The bot copies the original's caption, photos and your link reply exactly. The other 3 posts come from `data/queue.csv` as usual.
-- Which posts qualify comes from `data/insights.csv`, which the **Views report** job refreshes every Monday. New hits join the rotation automatically.
+Every day the **2nd post is a re-post of one of your posts with 5,000+ views**. The bot copies the original's caption, photos and your link reply exactly. The other 4 posts come from `data/queue.csv` as usual.
+- Which posts qualify comes from `data/insights.csv`, which the **Views report** job refreshes every morning. New posts that reach 5,000 views join the rotation automatically.
 - The bot cycles through every qualifying post before repeating one.
-- Captions containing 泊まらないで / 泊まるな / 泊まっては are never re-posted. To change that, edit `reposts.exclude_words` in `config.yaml`.
-- Turn it off with `reposts: enabled: false`, or change which posts of the day are re-posts under `reposts: daily:`.
-- The token needs the **`threads_read_replies`** permission, so the bot can copy your link reply. Without it, those slots become normal posts.
+- To stop certain captions from being re-posted, add words to `reposts.exclude_words` in `config.yaml`, e.g. `[泊まらないで]`.
+- Turn it off with `reposts: enabled: false`, or change which post of the day is the re-post and the minimum views under `reposts: daily:`.
+- The token needs the **`threads_read_replies`** permission, so the bot can copy your link reply. Without it, that slot becomes a normal post.
 
 ## Limits to know
 - Rakuten's API gives **2 photos per hotel** (main photo + room photo), so carousels have 2 images instead of 3.

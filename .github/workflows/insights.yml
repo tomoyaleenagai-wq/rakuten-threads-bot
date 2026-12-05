@@ -3,7 +3,7 @@ name: Views report
 # Lists your posts over a view count (default 10,000), most-viewed first.
 on:
   schedule:
-    - cron: "17 0 * * 1"   # every Monday 09:17 JST, so new hits join the re-post rotation
+    - cron: "17 0 * * *"   # every day 09:17 JST, so new 5k+ posts join the re-post rotation
   workflow_dispatch:
     inputs:
       min_views:
