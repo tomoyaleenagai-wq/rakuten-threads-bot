@@ -68,6 +68,14 @@ After that it posts on its own at about **7:40, 12:10, 17:50, 20:20 and 22:40 JS
 - **See what was posted:** `data/posted.json`, or each run's summary page.
 - If a run fails, GitHub emails you. If the main post went up but the reply failed, the summary tells you to add the link by hand.
 
+## Re-posting your proven posts
+Every day the **2nd post is a re-post of one of your 10,000+ view posts**, and the **4th is a re-post of a 5,000–9,999 view post**. The bot copies the original's caption, photos and your link reply exactly. The other 3 posts come from `data/queue.csv` as usual.
+- Which posts qualify comes from `data/insights.csv`, which the **Views report** job refreshes every Monday. New hits join the rotation automatically.
+- The bot cycles through every qualifying post before repeating one.
+- Captions containing 泊まらないで / 泊まるな / 泊まっては are never re-posted. To change that, edit `reposts.exclude_words` in `config.yaml`.
+- Turn it off with `reposts: enabled: false`, or change which posts of the day are re-posts under `reposts: daily:`.
+- The token needs the **`threads_read_replies`** permission, so the bot can copy your link reply. Without it, those slots become normal posts.
+
 ## Limits to know
 - Rakuten's API gives **2 photos per hotel** (main photo + room photo), so carousels have 2 images instead of 3.
 - Threads limits text length. If the reply is too long, the bot drops the last sentence and tries again.
@@ -80,6 +88,7 @@ bot/writer.py     Claude prompt + your post format
 bot/images.py     photo checks / resizing for Threads
 bot/threads.py    Threads carousel + reply
 bot/main.py       one run, start to finish
+bot/reposts.py    re-posts of your 10k+ / 5k+ posts (from data/insights.csv)
 config.yaml       keywords, rating filters, model
 tests/            offline tests (pytest)
 ```
