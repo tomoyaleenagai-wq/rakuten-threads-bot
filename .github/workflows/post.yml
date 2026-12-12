@@ -2,7 +2,9 @@ name: Post to Threads
 
 on:
   schedule:
-    # 5 posts a day (times are UTC → JST): 07:40, 12:10, 17:50, 20:20, 22:40 JST
+    # Backup timer: 07:40, 12:10, 17:50, 20:20, 22:40 JST (times are UTC). GitHub often
+    # starts these late, so while the punctual outside timer (cron-job.org) is posting,
+    # these runs stand down by themselves. If it stops, they take over again.
     - cron: "40 22 * * *"
     - cron: "10 3 * * *"
     - cron: "50 8 * * *"
@@ -14,6 +16,10 @@ on:
         description: "Preview only (don't post)"
         type: boolean
         default: true
+      scheduled:
+        description: "Started by the posting timer (leave unticked)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -35,8 +41,8 @@ jobs:
       - run: pip install -r requirements.txt
 
       - name: Random delay so posts don't land at the exact same minute
-        if: github.event_name == 'schedule'
-        run: sleep $(( RANDOM % 900 ))
+        if: github.event_name == 'schedule' || inputs.scheduled
+        run: sleep $(( RANDOM % 600 ))
 
       - name: Configure git
         run: |
@@ -54,6 +60,7 @@ jobs:
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
           MEDIA_BASE_URL: ${{ vars.MEDIA_BASE_URL }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          TRIGGER: ${{ github.event_name == 'schedule' && 'github' || (inputs.scheduled && 'external' || 'manual') }}
         run: python -m bot.main
 
       - name: Save post history
