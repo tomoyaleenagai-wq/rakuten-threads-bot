@@ -2,8 +2,8 @@
 
 Which posts qualify comes from data/insights.csv (the "Views report" job, which runs
 every morning, so new posts that reach the view count join automatically). Each day,
-the posts set in config.yaml `reposts.daily` (e.g. the 2nd post of the day = any post
-with 5,000+ views) are re-posts.
+the first post at or after `reposts.time` (12:00 JST) re-posts a post with at least
+`reposts.min_views` views.
 Within each group the bot takes the post it re-posted longest ago, so it cycles
 through all of them before repeating any.
 
@@ -28,16 +28,20 @@ LINK = re.compile(r"https?://\S+")
 
 
 def tier_for_today(history: list[dict], cfg: dict, now: datetime | None = None) -> int | None:
-    """Minimum views for this run's re-post (e.g. 10000), or None for a normal post."""
+    """Minimum views for this run's re-post (e.g. 5000), or None for a normal post.
+    The first post at or after `reposts.time` (JST) each day is the re-post."""
     rc = cfg.get("reposts") or {}
     if not rc.get("enabled"):
         return None
-    today = (now or datetime.now(JST)).date()
-    n_today = sum(1 for h in history
-                  if datetime.fromisoformat(h["posted_at"]).astimezone(JST).date() == today)
-    slot = n_today + 1  # this run is the n-th post today
-    tier = (rc.get("daily") or {}).get(slot)
-    return int(tier) if tier else None
+    now = (now or datetime.now(JST)).astimezone(JST)
+    today = [h for h in history
+             if datetime.fromisoformat(h["posted_at"]).astimezone(JST).date() == now.date()]
+    if any(h.get("repost_of") for h in today):
+        return None  # today's re-post is done
+    hh, mm = (int(x) for x in str(rc.get("time", "12:00")).split(":"))
+    if (now.hour, now.minute) < (hh, mm):
+        return None
+    return int(rc.get("min_views", 5000))
 
 
 def candidates(min_views: int, cfg: dict, path: Path | None = None,
@@ -47,8 +51,7 @@ def candidates(min_views: int, cfg: dict, path: Path | None = None,
     path = path or INSIGHTS
     if not path.exists():
         return []
-    bands = sorted(int(v) for v in ((cfg.get("reposts") or {}).get("daily") or {}).values())
-    upper = min([b for b in bands if b > min_views], default=10 ** 12)
+    upper = 10 ** 12
     skip = (cfg.get("reposts") or {}).get("exclude_words") or []
     copies = {(h.get("permalink") or "").rstrip("/") for h in (history or []) if h.get("repost_of")}
     out = []

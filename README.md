@@ -69,12 +69,18 @@ After that it posts on its own at about **7:40, 12:10, 17:50, 20:20 and 22:40 JS
 - If a run fails, GitHub emails you. If the main post went up but the reply failed, the summary tells you to add the link by hand.
 
 ## Re-posting your proven posts
-Every day the **2nd post is a re-post of one of your posts with 5,000+ views**. The bot copies the original's caption, photos and your link reply exactly. The other 4 posts come from `data/queue.csv` as usual.
-- Which posts qualify comes from `data/insights.csv`, which the **Views report** job refreshes every morning. New posts that reach 5,000 views join the rotation automatically.
+Each day the **first post at or after 12:00 JST is a re-post of one of your posts with 5,000+ views**. The bot copies the original's caption, photos and your link reply exactly. All other posts come from `data/queue.csv` as usual.
+- Which posts qualify comes from `data/insights.csv`, which the **Views report** job refreshes every morning. New posts, including the bot's own, join the rotation once they pass 5,000 views. The bot's re-post copies don't count.
 - The bot cycles through every qualifying post before repeating one.
 - To stop certain captions from being re-posted, add words to `reposts.exclude_words` in `config.yaml`, e.g. `[泊まらないで]`.
-- Turn it off with `reposts: enabled: false`, or change which post of the day is the re-post and the minimum views under `reposts: daily:`.
+- Change the time or the view threshold with `reposts: time:` and `reposts: min_views:`. Turn it off with `reposts: enabled: false`.
 - The token needs the **`threads_read_replies`** permission, so the bot can copy your link reply. Without it, that slot becomes a normal post.
+
+## Punctual posting (cron-job.org)
+GitHub's own timer often starts runs hours late. A free outside timer starts them on time instead:
+- **cron-job.org** calls GitHub at **7:30, 12:30, 17:30, 20:30 and 22:30 JST**. Each post then goes out within 10 minutes of the call.
+- While the outside timer is posting, GitHub's own timer stands down. If the outside timer stops for more than a day, GitHub's timer takes over again by itself.
+- **Guard rails** apply to all timed posts (not to runs you start yourself): no posts between 00:00 and 06:59, at most 5 posts a day, and at least 90 minutes between posts. Change these under `posting:` in `config.yaml`.
 
 ## Limits to know
 - Rakuten's API gives **2 photos per hotel** (main photo + room photo), so carousels have 2 images instead of 3.

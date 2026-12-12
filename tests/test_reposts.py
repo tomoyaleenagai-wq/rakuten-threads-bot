@@ -17,13 +17,16 @@ def h(day, hour, hook="x", **kw):
     return {"posted_at": datetime(2026, 12, day, hour, 0, tzinfo=JST).isoformat(), "hook": hook, **kw}
 
 
-def test_which_slot_is_a_repost():
-    yesterday = [h(5, 8), h(5, 12), h(5, 18), h(5, 20), h(5, 22)]
-    assert reposts.tier_for_today(yesterday, CFG, NOW) is None                  # 1st post today
-    assert reposts.tier_for_today(yesterday + [h(6, 8)], CFG, NOW) == 5000      # 2nd: the re-post
-    for n in (2, 3, 4):                                                         # 3rd-5th: queue
-        assert reposts.tier_for_today(yesterday + [h(6, 8)] * n, CFG, NOW) is None
-    assert reposts.tier_for_today([h(6, 8)], dict(CFG, reposts={"enabled": False}), NOW) is None
+def test_repost_is_first_post_at_or_after_noon():
+    at = lambda hh, mm: datetime(2026, 12, 6, hh, mm, tzinfo=JST)
+    yesterday = [h(5, 12, repost_of="https://t/p/X")]
+    assert reposts.tier_for_today(yesterday, CFG, at(7, 40)) is None              # morning: queue
+    assert reposts.tier_for_today(yesterday + [h(6, 7)], CFG, at(12, 35)) == 5000  # first after 12:00
+    done = yesterday + [h(6, 7), h(6, 12, repost_of="https://t/p/Y")]
+    assert reposts.tier_for_today(done, CFG, at(17, 50)) is None                  # already done today
+    # GitHub ran late and the 12:10 slot came at 14:20 -> still the re-post
+    assert reposts.tier_for_today(yesterday + [h(6, 7)], CFG, at(14, 20)) == 5000
+    assert reposts.tier_for_today([], dict(CFG, reposts={"enabled": False}), at(13, 0)) is None
 
 
 def write_csv(tmp_path):
@@ -134,6 +137,8 @@ def test_post_without_link_reply_is_skipped_and_permission_error_explained(tmp_p
 def test_main_reposts_on_slot_and_falls_back(monkeypatch, tmp_path):
     from bot import main
     monkeypatch.setattr(main, "HISTORY", tmp_path / "posted.json")
+    monkeypatch.setattr(main.reposts, "tier_for_today", lambda hist, cfg: 5000 if not any(
+        x.get("repost_of") for x in hist) else None)
     today = datetime.now(JST)
     (tmp_path / "posted.json").write_text(json.dumps([{"posted_at": today.isoformat(), "hook": "a", "hotelNo": 5}]))
     monkeypatch.setattr(main, "ThreadsClient", lambda: None)
@@ -146,10 +151,11 @@ def test_main_reposts_on_slot_and_falls_back(monkeypatch, tmp_path):
     assert main.run() == 0
     hist = json.loads((tmp_path / "posted.json").read_text())
     assert hist[-1]["hook_kind"] == "repost:5000" and "photos" not in hist[-1]
+    assert hist[-1]["trigger"] == "manual"
     assert main.recently_posted(hist, 120) == {5}  # re-post entries have no hotel
-    # 3rd post today is a normal post; with repost failing on a repost slot, it also falls back
+    # with a re-post failing on the re-post slot, it falls back to a normal post
     monkeypatch.setattr(main.reposts, "repost", lambda *a, **k: None)
-    hist.append({"posted_at": today.isoformat(), "hook": "b", "hotelNo": 6})
+    hist = [x for x in hist if not x.get("repost_of")]
     (tmp_path / "posted.json").write_text(json.dumps(hist))
     called = []
     monkeypatch.setattr(main, "RakutenClient", lambda: called.append(1) or (_ for _ in ()).throw(RuntimeError("stop")))
@@ -158,3 +164,22 @@ def test_main_reposts_on_slot_and_falls_back(monkeypatch, tmp_path):
     except RuntimeError:
         pass
     assert called  # went on to a normal queue post
+
+
+def test_timed_runs_are_held_back_but_manual_runs_never():
+    from bot import main
+    at = lambda d, hh, mm: datetime(2026, 12, d, hh, mm, tzinfo=JST)
+    hist = [h(5, 22, trigger="github")]
+    assert "quiet hours" in main.skip_reason(hist, CFG, "github", at(6, 3, 6))
+    assert main.skip_reason(hist, CFG, "manual", at(6, 3, 6)) is None          # you ran it yourself
+    assert main.skip_reason(hist, CFG, "external", at(6, 7, 35)) is None
+    five = [h(6, x) for x in (7, 9, 12, 17, 20)]
+    assert "already 5" in main.skip_reason(five, CFG, "external", at(6, 22, 35))
+    assert "minutes ago" in main.skip_reason([h(6, 12)], CFG, "external", at(6, 13, 0))
+    # outside timer active in the last day -> GitHub's late runs stand down
+    ext = [h(6, 12, trigger="external")]
+    assert "outside timer" in main.skip_reason(ext, CFG, "github", at(6, 17, 50))
+    assert main.skip_reason(ext, CFG, "external", at(6, 17, 35)) is None
+    # outside timer silent for over a day -> GitHub takes over again
+    assert main.skip_reason([h(4, 12, trigger="external"), h(5, 22, trigger="github")],
+                            CFG, "github", at(6, 7, 45)) is None

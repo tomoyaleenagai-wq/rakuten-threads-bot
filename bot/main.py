@@ -63,6 +63,7 @@ def try_repost(cfg: dict, history: list[dict], tier: int, dry: bool) -> bool:
         summary(head)
         return True
     entry["posted_at"] = datetime.now(JST).isoformat()
+    entry["trigger"] = os.environ.get("TRIGGER", "manual")
     history.append(entry)
     HISTORY.write_text(json.dumps(history, ensure_ascii=False, indent=1))
     summary(head + f"\nPosted: {entry.get('permalink', '')}")
@@ -76,10 +77,39 @@ def summary(md: str) -> None:
             f.write(md + "\n")
 
 
+def skip_reason(history: list[dict], cfg: dict, trigger: str, now: datetime) -> str | None:
+    """Why a timed run should NOT post now (None = go ahead). Manual runs are never held back."""
+    if trigger not in ("github", "external"):
+        return None
+    pc = cfg.get("posting") or {}
+    start, end = pc.get("quiet_hours", [0, 7])
+    if start <= now.hour < end:
+        return f"quiet hours ({start}:00–{end}:00 JST); GitHub started this run late"
+    if trigger == "github":
+        recent = now - timedelta(hours=26)
+        if any(h.get("trigger") == "external" and datetime.fromisoformat(h["posted_at"]) >= recent
+               for h in history):
+            return "the punctual outside timer is active, so GitHub's own timer stands down"
+    today = [h for h in history
+             if datetime.fromisoformat(h["posted_at"]).astimezone(JST).date() == now.date()]
+    if len(today) >= int(pc.get("max_per_day", 5)):
+        return f"already {len(today)} posts today"
+    if history:
+        gap = (now - datetime.fromisoformat(history[-1]["posted_at"])).total_seconds() / 60
+        if gap < int(pc.get("min_gap_minutes", 90)):
+            return f"last post was only {gap:.0f} minutes ago"
+    return None
+
+
 def run() -> int:
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
     dry = os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes")
     history = load_history()
+    trigger = os.environ.get("TRIGGER", "manual")
+    why = skip_reason(history, cfg, trigger, datetime.now(JST))
+    if why:
+        summary(f"Skipped this run: {why}.")
+        return 0
 
     # Some slots each day re-post a proven post (see `reposts` in config.yaml).
     tier = reposts.tier_for_today(history, cfg)
@@ -140,6 +170,7 @@ def run() -> int:
         "hotelNo": int(hotel["hotelNo"]), "hotelName": hotel["hotelName"],
         "hook": written["hook"], "hook_kind": written.get("hook_kind", ""), "post_id": post_id, "reply_id": reply_id,
         "permalink": th.permalink(post_id), "posted_at": datetime.now(JST).isoformat(),
+        "trigger": os.environ.get("TRIGGER", "manual"),
     })
     HISTORY.write_text(json.dumps(history, ensure_ascii=False, indent=1))
     upcoming.save(upcoming.remove(upcoming.load(), hotel["hotelNo"]))

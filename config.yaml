@@ -44,15 +44,23 @@ ranking_genres: [onsen, premium]
 min_review_average: 4.2
 min_review_count: 50
 
+# Timed posts (not manual test runs) are held back when:
+#   - it's between quiet_hours (00:00–06:59 JST), e.g. GitHub started the run late
+#   - there are already max_per_day posts today
+#   - the last post was less than min_gap_minutes ago
+posting:
+  quiet_hours: [0, 7]
+  max_per_day: 5
+  min_gap_minutes: 90
+
 # Re-posts of your proven posts (same caption, photos and link reply).
-# `daily` = which post of the day is a re-post, and the minimum views it needs.
-# 2nd post of the day -> any of your posts with 5,000+ views. The other 4 posts
-# come from data/queue.csv. New posts that reach 5,000 views join the rotation
-# automatically (the Views report runs every morning). Set enabled: false to stop.
+# Each day the first post at or after `time` (JST) re-posts any of your posts with
+# at least `min_views` views; all other posts come from data/queue.csv. New posts
+# that reach min_views join automatically (the Views report runs every morning).
 reposts:
   enabled: true
-  daily:
-    2: 5000
+  time: "12:00"
+  min_views: 5000
   # Never re-post posts whose caption contains any of these (e.g. [泊まらないで]):
   exclude_words: []
 
