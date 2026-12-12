@@ -1,14 +1,14 @@
 hotelNo,hotel_name,source,hotel_page,short_link
-164774,,you,https://travel.rakuten.co.jp/HOTEL/164774/164774.html,https://a.r10.to/hPj2Y9
-184520,,you,https://travel.rakuten.co.jp/HOTEL/184520/184520.html,https://a.r10.to/hgXqsl
-40245,,you,https://travel.rakuten.co.jp/HOTEL/40245/40245.html,https://a.r10.to/hgjrSn
-147638,,you,https://travel.rakuten.co.jp/HOTEL/147638/147638.html,https://a.r10.to/h5eiiS
-1174,,you,https://travel.rakuten.co.jp/HOTEL/1174/1174.html,https://a.r10.to/hPaTAl
-171996,,you,https://travel.rakuten.co.jp/HOTEL/171996/171996.html,https://a.r10.to/hgXA1h
-158612,,you,https://travel.rakuten.co.jp/HOTEL/158612/158612.html,https://a.r10.to/h5RBEc
-39513,,you,https://travel.rakuten.co.jp/HOTEL/39513/39513.html,https://a.r10.to/hP9SRG
-151361,,you,https://travel.rakuten.co.jp/HOTEL/151361/151361.html,https://a.r10.to/hPuC2W
-188226,,you,https://travel.rakuten.co.jp/HOTEL/188226/188226.html,https://a.r10.to/hPbOot
+164774,ホテルヒラリーズ赤坂,you,https://travel.rakuten.co.jp/HOTEL/164774/164774.html,https://a.r10.to/hPj2Y9
+184520,ｆａｖ　広島スタジアム,you,https://travel.rakuten.co.jp/HOTEL/184520/184520.html,https://a.r10.to/hgXqsl
+40245,ホテルアクティブ！広島,you,https://travel.rakuten.co.jp/HOTEL/40245/40245.html,https://a.r10.to/hgjrSn
+147638,ＡＢホテル金沢,you,https://travel.rakuten.co.jp/HOTEL/147638/147638.html,https://a.r10.to/h5eiiS
+1174,鳥取グリーンホテルモーリス,you,https://travel.rakuten.co.jp/HOTEL/1174/1174.html,https://a.r10.to/hPaTAl
+171996,アパホテル＆リゾート〈横浜ベイタワー〉,you,https://travel.rakuten.co.jp/HOTEL/171996/171996.html,https://a.r10.to/hgXA1h
+158612,ラ・ジェント・ホテル東京ベイ,you,https://travel.rakuten.co.jp/HOTEL/158612/158612.html,https://a.r10.to/h5RBEc
+39513,クインテッサホテル札幌すすきの６３　Ｒｅｌａｘ＆Ｓｐａ,you,https://travel.rakuten.co.jp/HOTEL/39513/39513.html,https://a.r10.to/hP9SRG
+151361,福井マンテンホテル駅前（マンテンホテルグループ）,you,https://travel.rakuten.co.jp/HOTEL/151361/151361.html,https://a.r10.to/hPuC2W
+188226,フォリオ・サクラ・心斎橋　大阪　ｂｙ　バンヤン・グループ,you,https://travel.rakuten.co.jp/HOTEL/188226/188226.html,https://a.r10.to/hPbOot
 184648,全室富士山ビュー　ビジョングランピングリゾート山中湖,kw:富士山 ビュー 温泉,https://travel.rakuten.co.jp/HOTEL/184648/184648.html,https://a.r10.to/hg27cK
 15835,鬼怒川温泉ホテル,kw:鬼怒川温泉,https://travel.rakuten.co.jp/HOTEL/15835/15835.html,https://a.r10.to/hPSzvn
 30703,伊東温泉　音無の森　緑風園,kw:伊豆 温泉 旅館,https://travel.rakuten.co.jp/HOTEL/30703/30703.html,https://a.r10.to/h53SO1
@@ -21,3 +21,16 @@ hotelNo,hotel_name,source,hotel_page,short_link
 192000,おやど　湯の季,kw:鬼怒川温泉,https://travel.rakuten.co.jp/HOTEL/192000/192000.html,
 1973,ＡＮＡインターコンチネンタル石垣リゾート　ｂｙ　ＩＨＧ　＜石垣島＞,kw:石垣島 ホテル,https://travel.rakuten.co.jp/HOTEL/1973/1973.html,
 160978,アラマンダ　インギャーコーラルヴィレッジ＜宮古島＞,kw:宮古島 リゾート,https://travel.rakuten.co.jp/HOTEL/160978/160978.html,
+70313,伊勢かぐらばリゾート　千の杜,kw:伊勢志摩 温泉,https://travel.rakuten.co.jp/HOTEL/70313/70313.html,
+4723,リゾートヒルズ豊浜蒼空の風　〜ＳＯＲＡ　ｎｏ　ＫＡＺＥ〜,kw:伊勢志摩 温泉,https://travel.rakuten.co.jp/HOTEL/4723/4723.html,
+4869,河口湖温泉　足和田ホテル,kw:河口湖 温泉,https://travel.rakuten.co.jp/HOTEL/4869/4869.html,
+179729,ＳＯＫＩ　ＡＴＡＭＩ（そき　あたみ）,kw:熱海 オーシャンビュー,https://travel.rakuten.co.jp/HOTEL/179729/179729.html,
+8408,土肥温泉　土肥ふじやホテル,kw:富士山 ビュー 温泉,https://travel.rakuten.co.jp/HOTEL/8408/8408.html,
+31865,修善寺温泉　国の登録文化財の宿　新井旅館,kw:伊豆 温泉 旅館,https://travel.rakuten.co.jp/HOTEL/31865/31865.html,
+19385,くつろぎの宿　神明山荘,kw:下呂温泉,https://travel.rakuten.co.jp/HOTEL/19385/19385.html,
+136112,リゾナーレ熱海,kw:星野リゾート,https://travel.rakuten.co.jp/HOTEL/136112/136112.html,
+14835,由布院温泉　旅館光の家,kw:由布院 温泉,https://travel.rakuten.co.jp/HOTEL/14835/14835.html,
+1307,下田温泉　黒船ホテル,kw:伊豆 温泉 旅館,https://travel.rakuten.co.jp/HOTEL/1307/1307.html,
+39597,浜詰　夕日ヶ浦温泉　旅館　夕日ヶ浦,kw:京都 旅館,https://travel.rakuten.co.jp/HOTEL/39597/39597.html,
+31854,黒川温泉　旅館　わかば,kw:黒川温泉,https://travel.rakuten.co.jp/HOTEL/31854/31854.html,
+196141,グランディスタイル旧軽井沢ホテル＆リゾート,kw:軽井沢 リゾート,https://travel.rakuten.co.jp/HOTEL/196141/196141.html,
