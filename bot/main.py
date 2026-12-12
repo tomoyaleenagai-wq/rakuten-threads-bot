@@ -34,16 +34,33 @@ def recently_posted(history: list[dict], days: int) -> set[int]:
 
 
 def next_from_queue(client: RakutenClient, cfg: dict, queue: list[dict]) -> dict | None:
-    """Take the next hotel from data/queue.csv (short-linked ones first). Drops dead entries."""
+    """Take the next hotel from data/queue.csv (short-linked ones first). Drops dead entries.
+    Hand-picked lines (only a short link) are looked up here if the weekly job hasn't yet."""
+    dry = os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes")
     for row in upcoming.next_up(queue):
+        if not row["hotelNo"]:
+            no = upcoming.hotel_no_from_link(row["short_link"])
+            if not no:
+                print(f"  couldn't find the hotel for {row['short_link']}; leaving it in the list")
+                continue
+            row["hotelNo"] = str(no)
+            if not dry:  # remember the hotel number so it's removed once posted
+                rows = upcoming.load()
+                for r in rows:
+                    if r["short_link"] == row["short_link"] and not r["hotelNo"]:
+                        r.update(hotelNo=str(no), hotel_page=upcoming.hotel_page(no))
+                upcoming.save(rows)
         found = client.details([int(row["hotelNo"])])
-        if found and good_enough(found[0], cfg):
-            h = found[0]
+        handpicked = row.get("source") == upcoming.HANDPICKED
+        h = found[0] if found else None
+        if h and (good_enough(h, cfg) if not handpicked
+                  else bool(h.get("hotelImageUrl") and h.get("hotelInformationUrl"))):
             h["_source"] = row.get("source") or "queue"
             h["_link"] = upcoming.short_link(row)
             return h
-        print(f"  {row['hotel_name']} ({row['hotelNo']}) no longer qualifies; removing from list")
-        if os.environ.get("DRY_RUN", "").lower() not in ("1", "true", "yes"):
+        print(f"  {row['hotel_name'] or row['short_link']} ({row['hotelNo']}) "
+              f"{'not found on Rakuten' if not h else 'no longer qualifies'}; removing from list")
+        if not dry:
             upcoming.save(upcoming.remove(upcoming.load(), row["hotelNo"]))
     return None
 
