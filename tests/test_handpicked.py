@@ -71,3 +71,9 @@ def test_handpicked_first_and_skips_rating_rule(monkeypatch, tmp_path):
     # a bot-picked 3.6★ hotel is still dropped by the rating rule
     upcoming.save([{"hotelNo": "5", "hotel_name": "bot pick", "source": "kw:x", "hotel_page": "", "short_link": "https://a.r10.to/x"}])
     assert main.next_from_queue(FakeRakuten(), CFG, upcoming.load()) is None
+
+
+def test_lines_with_number_but_no_name_get_their_name():
+    rows = [{"hotelNo": "40245", "hotel_name": "", "source": "you", "hotel_page": "", "short_link": "https://a.r10.to/x"}]
+    rows = upcoming.resolve(rows, FakeRakuten(), fake_http)
+    assert rows[0]["hotel_name"] == "宿40245" and rows[0]["hotel_page"].endswith("/HOTEL/40245/40245.html")
