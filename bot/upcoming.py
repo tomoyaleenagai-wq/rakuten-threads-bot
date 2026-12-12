@@ -101,6 +101,12 @@ def resolve(rows: list[dict], client, http=None) -> list[dict]:
         r.update(hotelNo=str(no), hotel_name=found[0].get("hotelName", ""), hotel_page=hotel_page(no),
                  source=r.get("source") or HANDPICKED)
         print(f"  {r['short_link']} -> {r['hotel_name']} ({no})")
+    # lines with a hotel number but no name yet (e.g. added from a normal hotel link)
+    for r in [r for r in rows if r["hotelNo"] and not r["hotel_name"]]:
+        found = client.details([int(r["hotelNo"])])
+        if found:
+            r["hotel_name"] = found[0].get("hotelName", "")
+            r["hotel_page"] = r["hotel_page"] or hotel_page(r["hotelNo"])
     # if you hand-picked a hotel the bot had already queued, keep only your line
     mine = {r["hotelNo"] for r in rows if r.get("source") == HANDPICKED and r["hotelNo"]}
     return [r for r in rows if r.get("source") == HANDPICKED or r["hotelNo"] not in mine]
