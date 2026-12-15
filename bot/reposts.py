@@ -65,14 +65,62 @@ def candidates(min_views: int, cfg: dict, path: Path | None = None,
     return sorted(out, key=lambda r: -r["views"])
 
 
-def pick(cands: list[dict], history: list[dict]) -> list[dict]:
-    """Order to try: never re-posted first (most views first), then re-posted longest ago."""
+def _when(ts: str) -> datetime:
+    t = datetime.fromisoformat(ts[:10] if len(ts) == 10 else ts)
+    return t if t.tzinfo else t.replace(tzinfo=JST)
+
+
+def too_soon(c: dict, history: list[dict], cfg: dict, now: datetime) -> str | None:
+    """Why this post shouldn't be re-posted yet (None = fine). Keeps viral posts from
+    coming back while people still remember them."""
+    rc = cfg.get("reposts") or {}
+    min_age = int(rc.get("min_age_days", 21))
+    repeat = int(rc.get("repeat_after_days", 30))
+    same_caption = int(rc.get("same_caption_days", 7))
+    perm = c["permalink"].rstrip("/")
+    if c.get("date") and now - _when(c["date"]) < timedelta(days=min_age):
+        return f"only posted on {c['date']} (waits {min_age} days)"
+    last = max((h["posted_at"] for h in history if (h.get("repost_of") or "").rstrip("/") == perm),
+               default="")
+    if last and now - _when(last) < timedelta(days=repeat):
+        return f"already re-posted on {last[:10]} (waits {repeat} days)"
+    # the same hotel (when the bot posted the original, we know which hotel it is)
+    orig = next((h for h in history if (h.get("permalink") or "").rstrip("/") == perm), None)
+    hotel = orig.get("hotelNo") if orig else None
+    if hotel:
+        by_perm = {(h.get("permalink") or "").rstrip("/"): h for h in history}
+        for h in history:
+            if now - _when(h["posted_at"]) >= timedelta(days=min_age):
+                continue
+            src = by_perm.get((h.get("repost_of") or "").rstrip("/"), h)
+            if src.get("hotelNo") == hotel and (h.get("permalink") or "").rstrip("/") != perm:
+                return f"that hotel was posted on {h['posted_at'][:10]}"
+    text = re.sub(r"\s+", "", c.get("text") or "")
+    for h in history:
+        if (now - _when(h["posted_at"]) < timedelta(days=same_caption)
+                and re.sub(r"\s+", "", h.get("hook") or "") == text):
+            return f"the same caption was posted on {h['posted_at'][:10]}"
+    return None
+
+
+def pick(cands: list[dict], history: list[dict], cfg: dict | None = None,
+         now: datetime | None = None) -> list[dict]:
+    """Order to try: never re-posted first (most views first), then re-posted longest ago.
+    Posts that went out too recently are left out (see too_soon)."""
+    now = (now or datetime.now(JST)).astimezone(JST)
     last: dict[str, str] = {}
     for h in history:
         orig = (h.get("repost_of") or "").rstrip("/")
         if orig:
             last[orig] = max(last.get(orig, ""), h["posted_at"])
-    return sorted(cands, key=lambda r: (last.get(r["permalink"].rstrip("/"), ""), -r["views"]))
+    ok = []
+    for c in cands:
+        why = too_soon(c, history, cfg or {}, now)
+        if why:
+            print(f"  not yet: {c['text'][:30]} — {why}")
+        else:
+            ok.append(c)
+    return sorted(ok, key=lambda r: (last.get(r["permalink"].rstrip("/"), ""), -r["views"]))
 
 
 class Source:
@@ -162,7 +210,7 @@ def repost(th: ThreadsClient, cfg: dict, history: list[dict], min_views: int,
            dry: bool = False) -> dict | None:
     """Re-post the next proven post in this band. Returns a history entry, or None."""
     src = Source(th)
-    for c in pick(candidates(min_views, cfg, history=history), history):
+    for c in pick(candidates(min_views, cfg, history=history), history, cfg):
         try:
             mid = src.media_id(c["permalink"])
             if not mid:

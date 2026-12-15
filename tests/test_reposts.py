@@ -9,7 +9,9 @@ from bot import reposts
 from bot.threads import ThreadsClient
 
 JST = timezone(timedelta(hours=9))
-CFG = yaml.safe_load(Path("config.yaml").read_text())
+REAL = yaml.safe_load(Path("config.yaml").read_text())
+# the older ordering tests run with the time gaps switched off
+CFG = dict(REAL, reposts=dict(REAL["reposts"], min_age_days=0, repeat_after_days=0, same_caption_days=0))
 NOW = datetime(2026, 12, 6, 13, 0, tzinfo=JST)
 
 
@@ -55,12 +57,12 @@ def test_bands_exclusions_and_cycle(tmp_path):
     top = [c for c in every if c["permalink"] != "https://t/p/A"][:2]
     # cycle: never re-posted first, then the one re-posted longest ago
     hist = [h(3, 12, repost_of="https://t/p/B")]
-    assert reposts.pick(top, hist)[0]["permalink"] == "https://t/p/C"
+    assert reposts.pick(top, hist, CFG)[0]["permalink"] == "https://t/p/C"
     hist.append(h(4, 12, repost_of="https://t/p/C"))
-    assert reposts.pick(top, hist)[0]["permalink"] == "https://t/p/B"
+    assert reposts.pick(top, hist, CFG)[0]["permalink"] == "https://t/p/B"
     # a NEW post that happens to use the same caption doesn't count as re-posting B
     hist.append(h(5, 12, "秩父のこのやどは流石にエモすぎて滅、、、、"))
-    assert reposts.pick(top, hist)[0]["permalink"] == "https://t/p/B"
+    assert reposts.pick(top, hist, CFG)[0]["permalink"] == "https://t/p/B"
 
 
 class R:
@@ -183,3 +185,30 @@ def test_timed_runs_are_held_back_but_manual_runs_never():
     # outside timer silent for over a day -> GitHub takes over again
     assert main.skip_reason([h(4, 12, trigger="external"), h(5, 22, trigger="github")],
                             CFG, "github", at(6, 7, 45)) is None
+
+
+def test_time_gaps_keep_recent_viral_posts_back():
+    now = datetime(2026, 12, 15, 12, 30, tzinfo=JST)
+    c = lambda p, d, text="x": {"permalink": p, "date": d, "views": 9000, "text": text}
+    # the real 12/13 case: the bot posted 宮古島 on 12/11, it hit 54k, and was re-posted 2 days later
+    miyako = c("https://t/p/M", "2026-12-11", "宮古島に行くなら、ここは絶対に泊まるな、、")
+    hist = [{"posted_at": "2026-12-11T15:59:00+09:00", "hook": miyako["text"], "hotelNo": 197781,
+             "permalink": "https://t/p/M"}]
+    assert "waits 21 days" in reposts.too_soon(miyako, hist, REAL, datetime(2026, 12, 13, 12, 30, tzinfo=JST))
+    assert reposts.too_soon(miyako, hist, REAL, datetime(2027, 1, 2, 12, 30, tzinfo=JST)) is None  # 22 days on
+    # re-posted 10 days ago -> waits until 30 days have passed
+    old = c("https://t/p/O", "2026-09-01")
+    again = [{"posted_at": "2026-12-05T12:30:00+09:00", "hook": "x", "repost_of": "https://t/p/O"}]
+    assert "waits 30 days" in reposts.too_soon(old, again, REAL, now)
+    assert reposts.too_soon(old, again, REAL, datetime(2027, 1, 5, 12, 30, tzinfo=JST)) is None
+    # same hotel posted as a NEW post last week -> wait
+    viral = c("https://t/p/V", "2026-10-01")
+    hotel = [{"posted_at": "2026-10-01T12:00:00+09:00", "hook": "a", "hotelNo": 42, "permalink": "https://t/p/V"},
+             {"posted_at": "2026-12-10T08:00:00+09:00", "hook": "b", "hotelNo": 42, "permalink": "https://t/p/N"}]
+    assert "that hotel was posted" in reposts.too_soon(viral, hotel, REAL, now)
+    # identical caption went out 3 days ago (different hotel) -> wait
+    cap = c("https://t/p/C", "2026-09-01", "埼玉行くならここしかなくね？？")
+    same = [{"posted_at": "2026-12-12T17:30:00+09:00", "hook": "埼玉行くならここしかなくね？？", "hotelNo": 7}]
+    assert "same caption" in reposts.too_soon(cap, same, REAL, now)
+    # pick() leaves the too-soon ones out and keeps the rest
+    assert [x["permalink"] for x in reposts.pick([miyako, old], hist, REAL, now)] == ["https://t/p/O"]

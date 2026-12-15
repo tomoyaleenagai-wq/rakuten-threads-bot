@@ -61,6 +61,10 @@ reposts:
   enabled: true
   time: "12:00"
   min_views: 5000
+  # Time gaps so a viral post doesn't come back while people still remember it:
+  min_age_days: 21        # a post must be at least this old before its first re-post
+  repeat_after_days: 30   # the same post isn't re-posted again within this many days
+  same_caption_days: 7    # wait if the identical caption went out this recently
   # Never re-post posts whose caption contains any of these (e.g. [泊まらないで]):
   exclude_words: []
 
