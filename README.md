@@ -72,6 +72,7 @@ After that it posts on its own at about **7:40, 12:10, 17:50, 20:20 and 22:40 JS
 Each day the **first post at or after 12:00 JST is a re-post of one of your posts with 5,000+ views**. The bot copies the original's caption, photos and your link reply exactly. All other posts come from `data/queue.csv` as usual.
 - Which posts qualify comes from `data/insights.csv`, which the **Views report** job refreshes every morning. New posts, including the bot's own, join the rotation once they pass 5,000 views. The bot's re-post copies don't count.
 - The bot cycles through every qualifying post before repeating one.
+- **Time gaps:** a post must be at least 21 days old before its first re-post, the same post isn't re-posted again within 30 days, and the bot waits if that hotel or the identical caption went out recently. If nothing is eligible that day, the slot becomes a normal post. Change these under `reposts:` in `config.yaml` (`min_age_days`, `repeat_after_days`, `same_caption_days`).
 - To stop certain captions from being re-posted, add words to `reposts.exclude_words` in `config.yaml`, e.g. `[泊まらないで]`.
 - Change the time or the view threshold with `reposts: time:` and `reposts: min_views:`. Turn it off with `reposts: enabled: false`.
 - The token needs the **`threads_read_replies`** permission, so the bot can copy your link reply. Without it, that slot becomes a normal post.
