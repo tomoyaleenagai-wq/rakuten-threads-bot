@@ -14,8 +14,26 @@ STYLE_EXAMPLE = """\
 TAOYA南志摩(三重・志摩)
 太平洋を望むオーシャンリゾートで、食事も温泉もオールインクルーシブ。黄金色に染まる海を一望できるインフィニティ温泉が名物で、全室オーシャンビュー。近鉄・鵜方駅から車で約20分、送迎バスもあり(要予約)。"""
 
-DEFAULT_HOOKS = ["{dest}に行くなら、ここは絶対泊まらないで、、"]
-DEFAULT_EXAMPLES = ["伊勢志摩に行くなら、ここは絶対泊まらないで、、"]
+DEFAULT_HOOKS = ["{dest}行くならここしかないって、、"]
+DEFAULT_EXAMPLES = ["埼玉行くならここしかなくね？？"]
+
+# "Don't stay here" captions read as a warning about the hotel (an owner complained),
+# so they're never used. Old viral posts with them get "ここしかないって" when re-posted.
+NEGATIVE = re.compile(r"泊まらない|泊まるな(?!ら)|泊まっては|止まらない|泊まっちゃダメ")
+_NEG_PHRASE = re.compile(
+    r"[、,]?\s*(?:絶対に?\s*)?ここ(?:は|には|に)?\s*(?:絶対に?\s*)?"
+    r"(?:泊まらないで|泊まるな(?!ら)|泊まっては(?:いけない|行けない|だめ|ダメ)|止まらないで|泊まっちゃダメ)")
+
+
+def soften_caption(text: str) -> str:
+    """「〇〇に行くなら、ここは絶対泊まらないで、、」 -> 「〇〇に行くならここしかないって、、」"""
+    if not NEGATIVE.search(text or ""):
+        return text
+    out = _NEG_PHRASE.sub("ここしかないって", text)
+    if NEGATIVE.search(out):  # some other wording: rebuild from the place name
+        m = re.match(r"^(.+?行くなら)", text)
+        out = (m.group(1) if m else "") + "ここしかないって、、"
+    return out
 
 # Words that make a post read as AI-written. Any of these -> rewrite.
 BANNED = ["楽しめ", "ゆったり", "贅沢", "至福", "魅力", "癒し", "堪能", "極上", "非日常",
@@ -47,6 +65,7 @@ PROMPT = """宿データをもとに、次の例文と同じ書き方で紹介�
   - 地名(destination か、近くの有名スポット)を入れる。宿名は入れない。
   - 15〜30文字。ハッシュタグ・「？」・「！」は使わない。🔥以外の絵文字は使わない。
   - 宿の実際の特徴に合わせる(温泉がない宿を「温泉宿」と呼ばない、ビジネスホテルを「豪華」と言わない)。
+  - 「泊まらないで」「泊まるな」など、宿をすすめないように読める言い回しは絶対に使わない。
   - 最近使ったフックと同じ言い回しにしない: {recent_hooks}
 
 # フックの例(この人の実際の投稿)
@@ -107,6 +126,7 @@ def good_hook(hook: str, h: dict, recent_hooks: list[str]) -> bool:
     return (8 <= len(hook) <= 40
             and hook.rstrip().endswith(("、、", "🔥", "？？", "ちゃう"))
             and not re.search(r"[#＃!！\n]", hook)
+            and not NEGATIVE.search(hook)
             and h.get("hotelName", "@@") not in hook
             and hook not in recent_hooks[-30:])
 

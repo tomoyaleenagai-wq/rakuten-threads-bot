@@ -80,11 +80,8 @@ repost_after_days: 120
 # this hotel is known for (e.g. 海見ながら露天に入れる). A line with two captions in
 # [ ] means "pick either". Every `ai_hook_every`-th post gets a fresh AI-written hook.
 viral_hooks:
-  # 泊まらないで系 (121k / 28k / 20k / 12k / 12k views)
-  - ["{dest}に行くなら、ここは絶対泊まらないで、、",
-     "{dest}行くならここには絶対に泊まらないで、、",
-     "{dest}に行くなら、ここは絶対に泊まらないで、、、、",
-     "{dest}に行くなら、ここは絶対に泊まるな、、"]
+  # (泊まらないで系 removed 12/19: read as a warning about the hotel. Re-posts of
+  #  those posts get 「ここしかないって」 instead — see bot/writer.py soften_caption)
   # エモすぎて滅 (90k)
   - "{dest}のこのやどは流石にエモすぎて滅、、、、"
   # ここしかない系 (79k / 64k / 41k / 37k / 35k / 15k)
@@ -111,7 +108,6 @@ ai_hook_every: 5
 
 # Style examples for the AI-written hooks (your own posts). Add/remove freely.
 hook_examples:
-  - 伊勢志摩に行くなら、ここは絶対泊まらないで、、
   - 秩父のこのやどは流石にエモすぎて滅、、、、
   - 宮城行くならここしかなくね？？
   - 埼玉行くならここしかないって、、
@@ -119,18 +115,15 @@ hook_examples:
   - 札幌に行くなら絶対にここだって、、
   - 京都に行くならここしかないって、、、
   - 埼玉のコスパ最強の宿見つけた、、
-  - 神奈川行くならここには絶対に泊まらないで、、
   - ここ大分の宿おしゃれすぎるって、、
   - 群馬に行くなら絶対にここに泊まって、、、
-  - 秋田に行くなら、ここは絶対に泊まらないで、、、、
   - 愛知にあるこの温泉レベチすぎる、、、
-  - 山形に行くなら、ここは絶対に泊まるな、、
   - 宮古島に行くならここの朝ごはん一択、、
   - 鹿児島に行くなら海見ながら露天に入れるここ、、
 
 # Backup hooks, used only if the AI's hook comes out weird. {dest} = place name.
 hook_templates:
-  - "{dest}に行くなら、ここは絶対泊まらないで、、"
+  - "{dest}に行くならここしかないって、、"
   - "{dest}のよさげな宿ここにある、、"
   - "{dest}に行くなら絶対にここ泊まって、、"
   - "{dest}にある宿がレベチすぎる、、、"
