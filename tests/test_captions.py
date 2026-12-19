@@ -35,7 +35,7 @@ def test_four_in_five_viral_and_no_back_to_back_repeats():
     assert [i for i, k in enumerate(kinds) if k == "ai"] == list(range(4, 50, 5))
     viral = [k for k in kinds if k != "ai"]
     assert all(a != b for a, b in zip(viral, viral[1:]))
-    assert len(set(viral)) == 10  # every format family gets used
+    assert len(set(viral)) == len(CFG["viral_hooks"])  # every format family gets used
     for h in ["埼玉のコスパ最強の宿見つけた、、", "埼玉にあるこの温泉レベチすぎる、、、",
               "埼玉に行くならここの朝ごはん一択、、", "埼玉に行くなら海見ながら露天に入れるここ、、"]:
         assert h in hooks
@@ -54,16 +54,41 @@ def test_every_wording_from_the_10k_posts_is_reachable():
     for cap in CFG["viral_hooks"]:
         cap = cap["text"] if isinstance(cap, dict) else cap
         wordings.update(cap if isinstance(cap, list) else [cap])
-    for w in ["{dest}に行くなら、ここは絶対泊まらないで、、", "{dest}のこのやどは流石にエモすぎて滅、、、、",
+    for w in ["{dest}のこのやどは流石にエモすぎて滅、、、、",
               "{dest}行くならここしかなくね？？", "{dest}行くならここしかないって、、",
               "{dest}行くならここしかないっしょ", "{dest}に行くなら絶対にここだって、、",
               "{dest}に行くならここしかないって、、、", "{dest}のコスパ最強の宿見つけた、、",
-              "{dest}行くならここには絶対に泊まらないで、、", "ここ{dest}の宿おしゃれすぎるって、、",
-              "{dest}に行くなら絶対にここに泊まって、、、", "{dest}に行くなら、ここは絶対に泊まらないで、、、、",
-              "{dest}にあるこの温泉レベチすぎる、、、", "{dest}に行くなら、ここは絶対に泊まるな、、",
+              "ここ{dest}の宿おしゃれすぎるって、、",
+              "{dest}に行くなら絶対にここに泊まって、、、",
+              "{dest}にあるこの温泉レベチすぎる、、、",
               "{dest}に行くならここの朝ごはん一択、、"]:
         assert w in wordings, w
     hooks, _ = run(dict(BASE, hotelMinCharge=8000, breakfastAverage=4.7, aboutBath="温泉"),
                    n_posts=300, feature="海見ながら露天に入れる")
     used = {h.replace("埼玉", "{dest}") for h in hooks}
     assert wordings - {"{dest}に行くなら{feature}ここ、、"} <= used
+
+
+def test_no_tomaranaide_anywhere_in_new_posts():
+    hooks, _ = run(dict(BASE, hotelMinCharge=8000, breakfastAverage=4.7, aboutBath="温泉"),
+                   n_posts=200, feature="海見ながら露天に入れる")
+    assert not any(writer.NEGATIVE.search(h) for h in hooks)
+    for cap in CFG["viral_hooks"] + CFG["hook_templates"] + CFG["hook_examples"]:
+        cap = cap["text"] if isinstance(cap, dict) else cap
+        for w in (cap if isinstance(cap, list) else [cap]):
+            assert not writer.NEGATIVE.search(w), w
+    # an AI hook with the wording is rejected
+    assert not writer.good_hook("京都に行くならここには絶対に泊まらないで、、", BASE, [])
+    assert writer.good_hook("北海道泊まるならここしかないって、、", BASE, [])  # 泊まるなら is fine
+
+
+def test_soften_caption():
+    s = writer.soften_caption
+    assert s("伊勢志摩に行くなら、ここは絶対泊まらないで、、") == "伊勢志摩に行くならここしかないって、、"
+    assert s("神奈川行くならここには絶対に泊まらないで、、") == "神奈川行くならここしかないって、、"
+    assert s("山口に行くなら、ここには絶対に泊まるな、、💦") == "山口に行くならここしかないって、、💦"
+    assert s("北海道に行くなら絶対にここに泊まらないで、、") == "北海道に行くならここしかないって、、"
+    assert s("京都に行くならここ止まらないで、、") == "京都に行くならここしかないって、、"
+    assert s("沖縄行くなら泊まっちゃダメなとこ、、") == "沖縄行くならここしかないって、、"  # odd wording -> rebuilt
+    for keep in ["北海道泊まるならここしかないって、、、", "秩父のこのやどは流石にエモすぎて滅、、、、"]:
+        assert s(keep) == keep

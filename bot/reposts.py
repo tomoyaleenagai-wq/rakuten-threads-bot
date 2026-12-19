@@ -20,6 +20,7 @@ from pathlib import Path
 import requests
 
 from .threads import GRAPH, ThreadsClient, ThreadsError
+from .writer import soften_caption
 
 ROOT = Path(__file__).resolve().parent.parent
 INSIGHTS = ROOT / "data" / "insights.csv"
@@ -95,10 +96,10 @@ def too_soon(c: dict, history: list[dict], cfg: dict, now: datetime) -> str | No
             src = by_perm.get((h.get("repost_of") or "").rstrip("/"), h)
             if src.get("hotelNo") == hotel and (h.get("permalink") or "").rstrip("/") != perm:
                 return f"that hotel was posted on {h['posted_at'][:10]}"
-    text = re.sub(r"\s+", "", c.get("text") or "")
+    texts = {re.sub(r"\s+", "", t) for t in (c.get("text") or "", soften_caption(c.get("text") or ""))}
     for h in history:
         if (now - _when(h["posted_at"]) < timedelta(days=same_caption)
-                and re.sub(r"\s+", "", h.get("hook") or "") == text):
+                and re.sub(r"\s+", "", h.get("hook") or "") in texts):
             return f"the same caption was posted on {h['posted_at'][:10]}"
     return None
 
@@ -217,7 +218,7 @@ def repost(th: ThreadsClient, cfg: dict, history: list[dict], min_views: int,
                 print(f"  {c['text'][:30]}: not on your account anymore (deleted?); skipping")
                 continue
             (text, photos), reply_text = src.post(mid), src.my_reply(mid)
-            text = text or c["text"]
+            text = soften_caption(text or c["text"])
         except ThreadsError as e:
             if "threads_read_replies" in str(e):
                 raise

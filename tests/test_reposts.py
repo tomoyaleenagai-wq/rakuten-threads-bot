@@ -107,6 +107,18 @@ def fake_threads(replies_ok=True):
     return ThreadsClient("tok", "42", session=types.SimpleNamespace(get=get, post=post), wait=0), posted
 
 
+def test_repost_rewrites_tomaranaide_caption(tmp_path, monkeypatch):
+    monkeypatch.setattr(reposts, "INSIGHTS", write_csv(tmp_path))
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    th, posted = fake_threads()
+    real_get = th.http.get
+    th.http.get = lambda url, params, timeout: (R({"text": "秩父に行くなら、ここは絶対泊まらないで、、",
+        "media_type": "IMAGE", "media_url": "https://cdn/x.jpg"}) if url.endswith("/111") else real_get(url, params, timeout))
+    entry = reposts.repost(th, CFG, [h(1, 9, repost_of="https://t/p/A")], 5000)
+    assert entry["hook"] == "秩父に行くならここしかないって、、"
+    assert [d for p, d in posted if d.get("media_type") == "IMAGE"][0]["text"] == "秩父に行くならここしかないって、、"
+
+
 def test_repost_copies_caption_photos_and_link_reply(tmp_path, monkeypatch):
     monkeypatch.setattr(reposts, "INSIGHTS", write_csv(tmp_path))
     monkeypatch.setattr("time.sleep", lambda s: None)
