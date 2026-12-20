@@ -113,7 +113,7 @@ def skip_reason(history: list[dict], cfg: dict, trigger: str, now: datetime) -> 
         return f"already {len(today)} posts today"
     if history:
         gap = (now - datetime.fromisoformat(history[-1]["posted_at"])).total_seconds() / 60
-        if gap < int(pc.get("min_gap_minutes", 90)):
+        if gap < int(pc.get("min_gap_minutes", 60)):
             return f"last post was only {gap:.0f} minutes ago"
     return None
 

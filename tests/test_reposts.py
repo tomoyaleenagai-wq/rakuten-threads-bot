@@ -189,7 +189,7 @@ def test_timed_runs_are_held_back_but_manual_runs_never():
     assert main.skip_reason(hist, CFG, "external", at(6, 7, 35)) is None
     five = [h(6, x) for x in (7, 9, 12, 17, 20)]
     assert "already 5" in main.skip_reason(five, CFG, "external", at(6, 22, 35))
-    assert "minutes ago" in main.skip_reason([h(6, 12)], CFG, "external", at(6, 13, 0))
+    assert "minutes ago" in main.skip_reason([h(6, 12)], CFG, "external", at(6, 12, 45))
     # outside timer active in the last day -> GitHub's late runs stand down
     ext = [h(6, 12, trigger="external")]
     assert "outside timer" in main.skip_reason(ext, CFG, "github", at(6, 17, 50))
