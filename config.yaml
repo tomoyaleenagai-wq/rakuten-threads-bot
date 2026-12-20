@@ -51,7 +51,7 @@ min_review_count: 50
 posting:
   quiet_hours: [0, 7]
   max_per_day: 5
-  min_gap_minutes: 90
+  min_gap_minutes: 60
 
 # Re-posts of your proven posts (same caption, photos and link reply).
 # Each day the first post at or after `time` (JST) re-posts any of your posts with

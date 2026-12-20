@@ -31,7 +31,7 @@ concurrency:
 jobs:
   post:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,7 +42,7 @@ jobs:
 
       - name: Random delay so posts don't land at the exact same minute
         if: github.event_name == 'schedule' || inputs.scheduled
-        run: sleep $(( RANDOM % 600 ))
+        run: sleep $(( RANDOM % 2700 ))  # 0–45 min
 
       - name: Configure git
         run: |
