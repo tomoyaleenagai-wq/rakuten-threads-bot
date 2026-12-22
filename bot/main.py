@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from . import images, reposts, upcoming
+from . import campaigns, images, reposts, upcoming
 from .rakuten import RakutenClient, good_enough, pick_hotel
 from .threads import ThreadsClient, ThreadsError
 from .writer import compose_reply, shorten, write_post
@@ -87,6 +87,37 @@ def try_repost(cfg: dict, history: list[dict], tier: int, dry: bool) -> bool:
     return True
 
 
+def try_campaign(cfg: dict, history: list[dict], dry: bool) -> bool:
+    now = datetime.now(JST)
+    row = campaigns.pick(campaigns.load(), history, cfg, now)
+    if not row:
+        return False
+    hook, reply_text = campaigns.hook_for(row, history), campaigns.reply_for(row)
+    head = (f"### {'[DRY RUN] ' if dry else ''}Campaign post: {row['id']}\n\n"
+            f"**Post:**\n```\n{hook}\n```\n\n**Reply:**\n```\n{reply_text}\n```\n")
+    if dry:
+        summary(head)
+        return True
+    th = ThreadsClient()
+    try:
+        post_id = th.post_text(hook)
+    except ThreadsError as e:
+        print(f"Campaign post failed: {e}")
+        return False
+    try:
+        reply_id = th.reply(post_id, reply_text)
+    except ThreadsError as e:
+        reply_id = None
+        head += f"\n**⚠ The reply with the link failed ({e}) — add it by hand.**\n"
+    history.append({"kind": "campaign", "campaign": row["id"], "hook": hook, "hook_kind": "campaign",
+                    "post_id": post_id, "reply_id": reply_id, "permalink": th.permalink(post_id),
+                    "posted_at": datetime.now(JST).isoformat(),
+                    "trigger": os.environ.get("TRIGGER", "manual")})
+    HISTORY.write_text(json.dumps(history, ensure_ascii=False, indent=1))
+    summary(head + f"\nPosted: {history[-1]['permalink']}")
+    return True
+
+
 def summary(md: str) -> None:
     print(md)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -134,6 +165,10 @@ def run() -> int:
         if try_repost(cfg, history, tier, dry):
             return 0
         print("No re-post possible this time; making a normal post instead.")
+    if campaigns.due_today(history, cfg, datetime.now(JST)):
+        if try_campaign(cfg, history, dry):
+            return 0
+        print("No campaign with a short link to post today; making a normal post instead.")
 
     client = RakutenClient()
     queue = upcoming.load()

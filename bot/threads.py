@@ -88,6 +88,10 @@ class ThreadsClient:
         print(f"  photo {container_id} still not ready, skipping")
         return False
 
+    def post_text(self, text: str) -> str:
+        cid = self._post(f"{self.user_id}/threads", media_type="TEXT", text=text)["id"]
+        return self._publish(cid)
+
     def reply(self, to_id: str, text: str) -> str:
         cid = self._post(f"{self.user_id}/threads", media_type="TEXT", text=text,
                          reply_to_id=to_id)["id"]

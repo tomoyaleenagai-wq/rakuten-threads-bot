@@ -54,7 +54,8 @@ def candidates(min_views: int, cfg: dict, path: Path | None = None,
         return []
     upper = 10 ** 12
     skip = (cfg.get("reposts") or {}).get("exclude_words") or []
-    copies = {(h.get("permalink") or "").rstrip("/") for h in (history or []) if h.get("repost_of")}
+    copies = {(h.get("permalink") or "").rstrip("/") for h in (history or [])
+              if h.get("repost_of") or h.get("kind") == "campaign"}  # campaigns expire
     out = []
     for r in csv.DictReader(io.StringIO(path.read_text(encoding="utf-8"))):
         v = int(r.get("views") or 0)
