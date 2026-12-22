@@ -57,6 +57,12 @@ def next_from_queue(client: RakutenClient, cfg: dict, queue: list[dict]) -> dict
                   else bool(h.get("hotelImageUrl") and h.get("hotelInformationUrl"))):
             h["_source"] = row.get("source") or "queue"
             h["_link"] = upcoming.short_link(row)
+            if h["_link"]:  # make sure the short link really goes to this hotel
+                real = upcoming.hotel_no_from_link(h["_link"])
+                if real and real != int(row["hotelNo"]):
+                    print(f"  ⚠ {h['_link']} goes to hotel {real}, not {row['hotelNo']}; "
+                          "using the long link for this post")
+                    h["_link"] = ""
             return h
         print(f"  {row['hotel_name'] or row['short_link']} ({row['hotelNo']}) "
               f"{'not found on Rakuten' if not h else 'no longer qualifies'}; removing from list")
