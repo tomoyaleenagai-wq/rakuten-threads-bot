@@ -69,6 +69,13 @@ reposts:
   exclude_words: []
 
 # How many upcoming hotels to keep in data/queue.csv (for adding short links).
+# One post a day about a running Rakuten campaign (data/campaigns.csv).
+# Only campaigns that have your short link are posted; otherwise a normal hotel post.
+campaigns:
+  enabled: true
+  time: "20:00"           # the first post at/after this time each day
+  repeat_after_days: 2    # the same campaign at most every 2 days
+
 queue_size: 35
 
 # Don't repost the same hotel within this many days.
