@@ -73,7 +73,8 @@ reposts:
 # Only campaigns that have your short link are posted; otherwise a normal hotel post.
 campaigns:
   enabled: true
-  time: "20:00"           # the first post at/after this time each day
+  every_days: 3           # a campaign post every 3rd day; other days get a hotel listing
+  time: "20:00"           # the first post at/after this time on those days
   repeat_after_days: 2    # the same campaign at most every 2 days
 
 queue_size: 35

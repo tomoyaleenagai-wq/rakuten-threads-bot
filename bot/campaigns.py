@@ -54,16 +54,17 @@ def active(rows: list[dict], now: datetime) -> list[dict]:
 
 
 def due_today(history: list[dict], cfg: dict, now: datetime) -> bool:
-    """True for the first post at/after campaigns.time each day if none went out today."""
+    """True for the first post at/after campaigns.time, once every `every_days` days."""
     cc = cfg.get("campaigns") or {}
     if not cc.get("enabled"):
         return False
     hh, mm = (int(x) for x in str(cc.get("time", "20:00")).split(":"))
     if (now.hour, now.minute) < (hh, mm):
         return False
-    return not any(h.get("kind") == "campaign"
-                   and datetime.fromisoformat(h["posted_at"]).astimezone(JST).date() == now.date()
-                   for h in history)
+    every = int(cc.get("every_days", 1))  # e.g. 3 -> a campaign post every 3rd day
+    last = max((datetime.fromisoformat(h["posted_at"]).astimezone(JST).date()
+                for h in history if h.get("kind") == "campaign"), default=None)
+    return last is None or (now.date() - last).days >= every
 
 
 def pick(rows: list[dict], history: list[dict], cfg: dict, now: datetime) -> dict | None:
