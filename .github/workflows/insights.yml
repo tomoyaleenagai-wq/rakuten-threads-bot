@@ -29,10 +29,12 @@ jobs:
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
           MIN_VIEWS: ${{ inputs.min_views || '10000' }}
         run: python -m bot.insights
+      - name: Learn which captions work (data/hook_weights.json)
+        run: python -m bot.learn
       - name: Save full stats (data/insights.csv)
         run: |
           git config user.name "threads-bot"
           git config user.email "threads-bot@users.noreply.github.com"
           git pull --rebase --autostash || true
-          git add data/insights.csv
+          git add data/insights.csv data/hook_weights.json
           git diff --cached --quiet || (git commit -m "views report" && git push)
