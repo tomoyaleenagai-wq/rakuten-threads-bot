@@ -8,6 +8,8 @@ import re
 
 import anthropic
 
+from . import learn
+
 
 # The page's own post (the style everything must match).
 STYLE_EXAMPLE = """\
@@ -173,9 +175,10 @@ def pick_viral(cfg: dict, dest: str, feature: str, recent_kinds: list[str],
         usable.append((i, variants))
     if not usable:
         return None
-    recent = set(recent_kinds[-min(max(len(usable) - 1, 1), 4):])
+    recent = set(recent_kinds[-min(max(len(usable) - 1, 1), 2):])  # no repeats within 2 posts
     fresh = [u for u in usable if f"viral:{u[0]}" not in recent] or usable
-    i, variants = rng.choice(fresh)
+    weights = learn.load_weights()  # captions that get more views are picked more often
+    i, variants = rng.choices(fresh, weights=[weights.get(u[0], 1.0) for u in fresh])[0]
     return rng.choice(variants).format(dest=dest, feature=feature), f"viral:{i}"
 
 

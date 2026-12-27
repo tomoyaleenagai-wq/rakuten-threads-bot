@@ -1,0 +1,52 @@
+{
+ "updated": "2026-12-27",
+ "weights": {
+  "0": 0.0873,
+  "1": 0.2045,
+  "2": 0.073,
+  "3": 0.1068,
+  "4": 0.0717,
+  "5": 0.1052,
+  "6": 0.2211,
+  "7": 0.0799,
+  "8": 0.0505
+ },
+ "stats": {
+  "0": {
+   "posts": 5,
+   "median_views": 1028
+  },
+  "1": {
+   "posts": 27,
+   "median_views": 2903
+  },
+  "2": {
+   "posts": 15,
+   "median_views": 668
+  },
+  "3": {
+   "posts": 5,
+   "median_views": 1683
+  },
+  "4": {
+   "posts": 12,
+   "median_views": 624
+  },
+  "5": {
+   "posts": 6,
+   "median_views": 1549
+  },
+  "6": {
+   "posts": 5,
+   "median_views": 5532
+  },
+  "7": {
+   "posts": 4,
+   "median_views": 768
+  },
+  "8": {
+   "posts": 62,
+   "median_views": 386
+  }
+ }
+}
