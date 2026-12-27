@@ -57,3 +57,11 @@ def test_shipped_campaigns_fit_threads_limits():
     for r in campaigns.load():
         assert r["hooks"] and r["details"]
         assert len(campaigns.reply_for({**r, "short_link": "https://a.r10.to/abcdef"})) <= 500
+
+
+def test_only_every_third_day():
+    cfg = {"campaigns": {**CFG["campaigns"], "every_days": 3}}
+    hist = [{"kind": "campaign", "campaign": "a", "posted_at": at(22, 20, 40).isoformat()}]
+    assert not campaigns.due_today(hist, cfg, at(23, 20, 30))
+    assert not campaigns.due_today(hist, cfg, at(24, 20, 30))
+    assert campaigns.due_today(hist, cfg, at(25, 20, 30))
